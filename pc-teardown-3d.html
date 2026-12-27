@@ -1,0 +1,2402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>台式机 3D 拆解示意 · 程序化模型</title>
+<meta name="description" content="用 Three.js 程序化建模的台式电脑整机拆解与装配示意，用于电脑内部结构科普。">
+<style>
+  :root{
+    --bg:#070b12;
+    --panel:#0d1420;
+    --panel-2:#121b28;
+    --line:#223046;
+    --line-2:#2e4059;
+    --txt:#e8eff9;
+    --dim:#93a4bd;
+    --dim-2:#6c7f99;
+    --accent:#3fe0ff;
+    --accent-2:#ffb347;
+    --ok:#4be3a4;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow:hidden;
+    overscroll-behavior:none;
+  }
+  button{font-family:inherit}
+  .app{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
+
+  /* ===== 顶栏 ===== */
+  header{
+    display:flex;align-items:center;gap:14px;
+    padding:10px 16px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#0e1724,#0a111b);
+    min-height:60px;
+  }
+  .logo{
+    width:32px;height:32px;flex:0 0 32px;border-radius:9px;
+    background:linear-gradient(150deg,#1b3348,#0d1a26);
+    border:1px solid #2b4a63;
+    display:grid;place-items:center;
+    box-shadow:inset 0 0 14px rgba(63,224,255,.18);
+  }
+  .logo svg{width:19px;height:19px}
+  .titles{min-width:0}
+  .titles h1{
+    font-size:15px;font-weight:650;margin:0;letter-spacing:.4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .titles p{
+    margin:2px 0 0;font-size:11.5px;color:var(--dim-2);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .head-tags{display:flex;gap:8px;margin-left:auto;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  .tag{
+    font-size:11px;color:var(--dim);border:1px solid var(--line);
+    padding:4px 9px;border-radius:999px;background:#0b131e;white-space:nowrap;
+  }
+  .tag b{color:var(--accent);font-weight:600}
+  .tag.warn{color:#ffcf8a;border-color:#4a3a22;background:#1a1408}
+
+  /* ===== 机型切换 ===== */
+  .switch{
+    display:flex;gap:5px;padding:8px 10px;
+    background:#0a111b;border-bottom:1px solid var(--line);
+  }
+  .switch button{
+    flex:1;appearance:none;border:1px solid #223046;background:#101a26;color:#93a4bd;
+    font-size:12px;padding:7px 6px;border-radius:7px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:5px;
+    transition:background .15s,border-color .15s,color .15s;min-height:34px;
+  }
+  .switch button:hover{background:#162333;border-color:#31506c;color:#d3e4f5}
+  .switch button.on, .switch button[aria-pressed="true"]{
+    background:#123240;border-color:#3fe0ff;color:#dffaff;
+    box-shadow:inset 0 0 0 1px rgba(63,224,255,.22);
+  }
+  .switch svg{width:14px;height:14px;flex:0 0 14px}
+
+  /* ===== 主区 ===== */
+  main{display:grid;grid-template-columns:minmax(0,1fr) 358px;min-height:0}
+
+  .stage{
+    position:relative;min-height:0;overflow:hidden;
+    background:
+      radial-gradient(115% 95% at 50% 0%,#16273c 0%,#0b131f 52%,#060a10 100%);
+  }
+  .stage canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+  .stage::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(80% 60% at 50% 105%,rgba(63,224,255,.06),transparent 65%);
+  }
+
+  .stage-badge{
+    position:absolute;left:14px;top:12px;z-index:4;
+    display:flex;flex-direction:column;gap:6px;pointer-events:none;
+  }
+  .pill{
+    font-size:11px;color:#a9c0d8;background:rgba(10,18,28,.74);
+    border:1px solid rgba(70,100,130,.45);border-radius:999px;
+    padding:4px 10px;backdrop-filter:blur(6px);width:max-content;
+  }
+  .pill.accent{color:#9df0ff;border-color:rgba(63,224,255,.35)}
+
+  .stage-hint{
+    position:absolute;left:14px;bottom:12px;z-index:4;
+    font-size:11px;color:#7e93ac;line-height:1.7;pointer-events:none;
+    max-width:64%;
+  }
+  .stage-hint kbd{
+    font-family:inherit;font-size:10.5px;color:#c2d5e8;
+    border:1px solid #31465f;background:#101a26;border-radius:4px;
+    padding:0 4px;
+  }
+
+  /* 部件浮标 */
+  .part-label{
+    position:absolute;z-index:5;transform:translate(-50%,-100%);
+    pointer-events:none;opacity:0;transition:opacity .18s;
+    background:rgba(9,17,26,.9);border:1px solid rgba(63,224,255,.5);
+    color:#d9f6ff;font-size:11.5px;padding:4px 9px;border-radius:6px;
+    white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.5);
+  }
+  .part-label.on{opacity:1}
+  .part-label::after{
+    content:"";position:absolute;left:50%;bottom:-5px;width:8px;height:8px;
+    margin-left:-4px;transform:rotate(45deg);
+    background:rgba(9,17,26,.9);border-right:1px solid rgba(63,224,255,.5);
+    border-bottom:1px solid rgba(63,224,255,.5);
+  }
+
+  /* 提示条 */
+  .toast{
+    position:absolute;left:50%;bottom:18px;transform:translate(-50%,14px);
+    z-index:6;padding:9px 16px;border-radius:999px;
+    background:rgba(12,22,33,.94);border:1px solid #2c4762;
+    color:#dcecff;font-size:12.5px;opacity:0;pointer-events:none;
+    transition:opacity .25s,transform .25s;max-width:calc(100% - 32px);text-align:center;
+    box-shadow:0 10px 30px rgba(0,0,0,.55);
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  /* ===== 侧栏 ===== */
+  aside{
+    min-height:0;display:flex;flex-direction:column;
+    background:var(--panel);border-left:1px solid var(--line);
+  }
+  .actions{
+    display:grid;grid-template-columns:1fr 1fr;gap:6px;
+    padding:10px 10px 8px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#101a27,#0d1420);
+  }
+  .btn{
+    appearance:none;border:1px solid var(--line-2);background:#141f2e;
+    color:#cfe0f2;font-size:12px;line-height:1;padding:9px 8px;border-radius:8px;
+    cursor:pointer;transition:background .15s,border-color .15s,color .15s,transform .08s;
+    display:flex;align-items:center;justify-content:center;gap:5px;
+    min-height:36px;letter-spacing:.2px;
+  }
+  .btn:hover{background:#1a2939;border-color:#3f5a78;color:#eaf6ff}
+  .btn:active{transform:translateY(1px)}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .btn[disabled]{opacity:.4;cursor:not-allowed}
+  .btn.primary{
+    grid-column:1 / -1;
+    background:linear-gradient(180deg,#1d5d74,#164b5e);
+    border-color:#2c7d96;color:#e8feff;font-weight:600;
+  }
+  .btn.primary:hover{background:linear-gradient(180deg,#24718b,#1a586d)}
+  .btn.on{background:#16394a;border-color:#3fe0ff;color:#b9f6ff;box-shadow:inset 0 0 0 1px rgba(63,224,255,.25)}
+  .btn .dot{width:6px;height:6px;border-radius:50%;background:#4a5d75;flex:0 0 6px}
+  .btn.on .dot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+
+  /* 标签页 */
+  .tabs{display:flex;padding:0 10px;border-bottom:1px solid var(--line);gap:2px;background:#0b121c}
+  .tab{
+    appearance:none;background:none;border:none;color:var(--dim-2);
+    font-size:12px;padding:10px 12px 9px;cursor:pointer;position:relative;
+  }
+  .tab[aria-selected="true"]{color:#eaf6ff}
+  .tab[aria-selected="true"]::after{
+    content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;
+    background:var(--accent);border-radius:2px;
+  }
+
+  .panes{flex:1;min-height:0;position:relative}
+  .pane{
+    position:absolute;inset:0;overflow-y:auto;padding:12px;
+    scrollbar-width:thin;scrollbar-color:#2b3d52 transparent;
+    display:none;
+  }
+  .pane.active{display:block}
+  .pane::-webkit-scrollbar{width:8px}
+  .pane::-webkit-scrollbar-thumb{background:#25364a;border-radius:4px}
+
+  /* 步骤 */
+  .progress{
+    height:4px;border-radius:2px;background:#1b2736;overflow:hidden;margin-bottom:12px;
+  }
+  .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2bb7d6,#3fe0ff);transition:width .35s}
+  .step{
+    display:grid;grid-template-columns:24px 1fr;gap:9px;
+    padding:9px 8px;border-radius:8px;border:1px solid transparent;
+    cursor:default;
+  }
+  .step .idx{
+    width:22px;height:22px;border-radius:50%;border:1px solid #2b3d52;
+    display:grid;place-items:center;font-size:11px;color:var(--dim-2);
+    background:#0f1926;
+  }
+  .step h4{margin:0;font-size:12.5px;font-weight:600;color:#c6d7e8}
+  .step p{margin:2px 0 0;font-size:11.5px;color:var(--dim-2);line-height:1.55}
+  .step.done .idx{background:#123a31;border-color:#2b7f68;color:#6ff0c0}
+  .step.current{background:#0f2230;border-color:#2a5d75}
+  .step.current .idx{background:#0e3d4d;border-color:#3fe0ff;color:#b6f4ff}
+  .step.current h4{color:#e6fbff}
+  .step.current p{color:#93b9cc}
+  .step.future h4{color:#8ea1b8}
+
+  /* 部件列表 */
+  .part-item{
+    width:100%;text-align:left;display:grid;grid-template-columns:8px 1fr auto;
+    gap:9px;align-items:center;
+    padding:8px 9px;margin-bottom:4px;border-radius:8px;
+    background:#101a26;border:1px solid #1c2939;color:#c9d9ea;
+    font-size:12.5px;cursor:pointer;transition:border-color .15s,background .15s;
+    min-height:40px;
+  }
+  .part-item:hover{background:#152233;border-color:#2f4761}
+  .part-item:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .part-item .sw{width:8px;height:8px;border-radius:2px;background:#3b4d63}
+  .part-item .meta{font-size:10.5px;color:var(--dim-2);white-space:nowrap}
+  .part-item.sel{background:#0e2a38;border-color:#3fe0ff;color:#e9fdff}
+  .part-item.sel .meta{color:#7fd6e8}
+  .part-item.removed{opacity:.62}
+
+  /* 详情 */
+  body[data-tab="2"] .detail{display:none !important}
+  .detail{
+    border-top:1px solid var(--line);background:#0b131d;
+    padding:11px 13px 13px;max-height:42%;overflow-y:auto;display:none;
+    scrollbar-width:thin;
+  }
+  .detail.on{display:block}
+  .detail .dh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .detail h3{margin:0;font-size:13.5px;font-weight:650;color:#e9f8ff}
+  .detail .badge{
+    font-size:10px;color:#8bdcf0;border:1px solid #2a5d75;background:#0e2431;
+    border-radius:4px;padding:2px 6px;
+  }
+  .detail .role{margin:0 0 8px;font-size:12px;line-height:1.7;color:#b9cbdd}
+  .detail .note{
+    margin:0;font-size:11.5px;line-height:1.7;color:#8496ad;
+    border-left:2px solid #2b3d52;padding-left:8px;
+  }
+  .detail .empty{font-size:12px;color:var(--dim-2);line-height:1.7}
+
+  /* 说明页 */
+  .help h4{margin:0 0 7px;font-size:12.5px;color:#dbeaf9}
+  .help section{margin-bottom:14px}
+  .help ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.85;color:#9fb2c6}
+  .help li{margin-bottom:2px}
+  .help li b{color:#cfe4f5;font-weight:600}
+  .kbd-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:11.5px;color:#9fb2c6;align-items:center}
+  kbd{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;
+    border:1px solid #33485f;background:#101a25;border-radius:4px;
+    padding:2px 5px;color:#cfe2f2;white-space:nowrap;
+  }
+  .disclaimer{
+    border:1px solid #4a3a22;background:#181207;border-radius:8px;padding:10px 11px;
+    font-size:11px;line-height:1.75;color:#e2c99c;
+  }
+  .disclaimer strong{color:#ffcf8a;display:block;margin-bottom:4px;font-size:11.5px}
+  .safety{
+    border:1px solid #3a2c2c;background:#160f0f;border-radius:8px;padding:10px 11px;
+    font-size:11px;line-height:1.75;color:#e0b9b9;
+  }
+  .safety strong{color:#ff9f9f;display:block;margin-bottom:4px;font-size:11.5px}
+
+  /* 故障自检 */
+  .note-line{
+    margin:0 0 10px;font-size:11px;line-height:1.75;color:#8496ad;
+    border-left:2px solid #2b3d52;padding-left:8px;
+  }
+  .note-line b{color:#c8dcef;font-weight:600}
+  .flt{margin-bottom:6px;border:1px solid #1c2939;border-radius:8px;background:#0f1926;overflow:hidden}
+  .flt[open]{border-color:#2a5d75;background:#101f2b}
+  .flt summary{
+    list-style:none;cursor:pointer;padding:9px 10px;
+    display:grid;grid-template-columns:20px 1fr 10px;gap:8px;align-items:center;
+    font-size:12.5px;color:#cfe2f4;
+  }
+  .flt summary::-webkit-details-marker{display:none}
+  .flt summary .n{font-size:10.5px;color:#5f7691;font-variant-numeric:tabular-nums}
+  .flt summary .chev{
+    width:6px;height:6px;border-right:1.6px solid #5f7691;border-bottom:1.6px solid #5f7691;
+    transform:rotate(45deg);transition:transform .18s;
+  }
+  .flt[open] summary .chev{transform:rotate(-135deg);border-color:#3fe0ff}
+  .flt .body{padding:0 10px 11px;font-size:11.5px;line-height:1.75;color:#9fb2c6}
+  .flt .row{margin:0 0 8px}
+  .flt .row .k{display:block;font-size:10.5px;color:#7fd6e8;letter-spacing:.3px;margin-bottom:1px}
+  .flt .row b{color:#cfe4f5;font-weight:600}
+  .flt ol,.flt ul{margin:4px 0 0;padding-left:15px}
+  .flt li{margin-bottom:3px}
+  .flt li b{color:#bfd6e8}
+  .flt .locate{
+    appearance:none;margin-top:2px;border:1px dashed #2f5a70;background:#0d2430;color:#9fe4f7;
+    font-size:11px;padding:5px 9px;border-radius:6px;cursor:pointer;
+  }
+  .flt .locate:hover{background:#123543;border-style:solid}
+  .flt .locate:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+  /* 移动端 */
+  @media (max-width: 920px){
+    header{min-height:52px;padding:8px 12px;gap:10px}
+    .titles h1{font-size:13.5px}
+    .titles p{display:none}
+    .head-tags{display:none}
+    main{grid-template-columns:1fr;grid-template-rows:minmax(210px,47fr) minmax(0,53fr)}
+    aside{border-left:none;border-top:1px solid var(--line)}
+    .actions{padding:8px;gap:5px;grid-template-columns:repeat(3,1fr)}
+    .btn{font-size:11.5px;min-height:34px;padding:8px 6px}
+    .btn.primary{grid-column:1 / -1}
+    .stage-hint{font-size:10px;max-width:70%}
+    .stage-badge{left:10px;top:10px}
+    .detail{max-height:32%;padding:9px 11px 10px}
+    .detail .role{-webkit-line-clamp:3;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+    .pane{padding:10px}
+  }
+  @media (max-width: 380px){
+    .btn{font-size:11px;padding:8px 4px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important}
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://fastly.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+    "three/addons/": "https://fastly.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="app">
+  <!-- ===== 顶栏 ===== -->
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#4fe4ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="12" rx="1.6"/>
+        <path d="M8 20h8M12 16v4"/><path d="M7 8h4M7 11h7"/>
+      </svg>
+    </div>
+    <div class="titles">
+      <h1>台式机 / 笔记本 3D 拆解示意</h1>
+      <p>程序化建模 · 分步拆解 · 故障自检思路 · 交互式结构科普</p>
+    </div>
+    <div class="head-tags">
+      <span class="tag">Three.js <b>r160</b></span>
+      <span class="tag">无外部模型文件</span>
+      <span class="tag warn">科普示意 · 非维修指导</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===== 3D 视图 ===== -->
+    <section class="stage" id="stage" aria-label="电脑三维模型视图">
+      <canvas id="scene" tabindex="0" aria-label="可交互的三维电脑模型：拖动旋转，滚轮缩放，点击部件查看说明"></canvas>
+      <div class="stage-badge">
+        <span class="pill accent" id="pillStep">整机 · 装配状态</span>
+        <span class="pill" id="pillState">电源：关闭</span>
+      </div>
+      <div class="part-label" id="partLabel"></div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="stage-hint">
+        拖动旋转 · 滚轮 / 双指缩放 · 点击部件查看说明<br>
+        <kbd>Tab</kbd> 切换部件　<kbd>↑↓←→</kbd> 旋转　<kbd>Enter</kbd> 确认　<kbd>Esc</kbd> 取消
+      </div>
+    </section>
+
+    <!-- ===== 侧栏 ===== -->
+    <aside>
+      <div class="switch" id="modelSwitch" role="group" aria-label="选择机型"></div>
+
+      <div class="actions" role="group" aria-label="交互控制">
+        <button class="btn primary" id="btnNext">下一步：拆解演示</button>
+        <button class="btn" id="btnPrev" disabled>上一步</button>
+        <button class="btn" id="btnAssemble">一键装配</button>
+        <button class="btn" id="btnGhost"><span class="dot"></span><span id="ghostTxt">透明机箱</span></button>
+        <button class="btn" id="btnPower"><span class="dot"></span>通电演示</button>
+        <button class="btn" id="btnSpin"><span class="dot"></span>自动旋转</button>
+        <button class="btn" id="btnView">重置视角</button>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="信息面板">
+        <button class="tab" role="tab" id="tabSteps" aria-selected="true" aria-controls="paneSteps">拆解顺序</button>
+        <button class="tab" role="tab" id="tabParts" aria-selected="false" aria-controls="paneParts">部件清单</button>
+        <button class="tab" role="tab" id="tabFault" aria-selected="false" aria-controls="paneFault">故障自检</button>
+        <button class="tab" role="tab" id="tabHelp" aria-selected="false" aria-controls="paneHelp">操作与声明</button>
+      </div>
+
+      <div class="panes">
+        <!-- 步骤 -->
+        <div class="pane active" id="paneSteps" role="tabpanel" aria-labelledby="tabSteps">
+          <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+          <div id="stepList"></div>
+        </div>
+
+        <!-- 部件 -->
+        <div class="pane" id="paneParts" role="tabpanel" aria-labelledby="tabParts">
+          <div id="partList"></div>
+        </div>
+
+        <!-- 故障自检 -->
+        <div class="pane" id="paneFault" role="tabpanel" aria-labelledby="tabFault">
+          <p class="note-line">
+            下面是家用电脑最常见的硬件异常，以及<b>普通人也能自己完成的判断方法</b>。这里只讲「怎么测、结果说明什么」，不提供拆装、刷写或维修操作步骤。
+            测试前请先正常关机、拔掉电源线与电池供电。
+          </p>
+          <div id="faultList"></div>
+        </div>
+
+        <!-- 说明 -->
+        <div class="pane help" id="paneHelp" role="tabpanel" aria-labelledby="tabHelp">
+          <section>
+            <h4>操作方式</h4>
+            <ul>
+              <li><b>旋转视角</b>：按住鼠标左键拖动，单指拖动</li>
+              <li><b>缩放</b>：滚轮，或双指捏合</li>
+              <li><b>切换机型</b>：顶部「台式机 / 笔记本」按钮，两套模型各自独立建模与拆解</li>
+              <li><b>查看部件</b>：点击模型中的任意部件，右侧显示名称与作用</li>
+              <li><b>故障自检</b>：在「故障自检」页签中按现象查找常见硬件问题与对应的测试方法</li>
+              <li><b>分步拆解</b>：点「下一步」逐步演示，或用「一键装配」还原</li>
+              <li><b>透明机箱 / 外壳</b>：台式机隐藏侧透玻璃、机身半透明；笔记本让键盘面更透明并隐去键帽</li>
+              <li><b>通电演示</b>：风扇转动、指示灯与屏幕点亮（仅视觉效果）</li>
+            </ul>
+          </section>
+          <section>
+            <h4>键盘快捷键</h4>
+            <div class="kbd-grid">
+              <kbd>Tab</kbd><span>依次选中下一个部件</span>
+              <kbd>Shift + Tab</kbd><span>选中上一个部件</span>
+              <kbd>↑ ↓ ← →</kbd><span>旋转视角</span>
+              <kbd>Enter</kbd><span>确认（已选部件则查看说明，否则进入下一步）</span>
+              <kbd>Esc</kbd><span>取消选中</span>
+              <kbd>空格</kbd><span>下一步拆解演示</span>
+              <kbd>R</kbd><span>重置视角</span>
+              <kbd>A</kbd><span>开关自动旋转</span>
+              <kbd>P</kbd><span>开关通电演示</span>
+              <kbd>T</kbd><span>开关透明机箱 / 外壳</span>
+              <kbd>1 / 2</kbd><span>切换到台式机 / 笔记本模型</span>
+            </div>
+          </section>
+          <section>
+            <h4>两个模型的建模思路</h4>
+            <ul>
+              <li><b>台式机</b>：塔式机箱（约 21×46×46 单位，1 单位≈1 cm）+ 主板、CPU、塔式散热器、内存、独立显卡、电源、固态/机械硬盘、机箱风扇、线缆与螺丝，共 16 个可交互部件。</li>
+              <li><b>笔记本</b>：约 32×22 cm 的机身基座 + 翻开的屏幕总成，内部为紧凑布局：主板（CPU 集成在其上）、热管与双风扇散热模组、SO-DIMM 内存、M.2 固态、无线网卡、内置电池、键盘面与底盖。</li>
+              <li><b>半透明键盘面</b>：笔记本合盖后内部完全不可见，因此把键盘面主体做成半透明示意材质（不可点选），保证不用拆也能看到内部；真实机身此处不透明。</li>
+              <li><b>部件运动</b>：每个部件是一个独立分组，拆解时沿预设位移与角度偏移展开，装配时按缓动曲线回归原位。</li>
+            </ul>
+          </section>
+          <section>
+            <div class="disclaimer">
+              <strong>免责说明</strong>
+              模型为程序化示意，仅用于科普展示，简化了真实结构；通电与拆装动画均为演示效果，不代表任何品牌机型的官方拆装流程，不可作为实际维修、拆机或硬件升级依据。「故障自检」页签只提供原理性的排查与测试思路，同样不构成维修指导。
+            </div>
+          </section>
+          <section>
+            <h4>技术说明</h4>
+            <ul>
+              <li><b>3D 引擎</b>：Three.js r160（MIT 许可证），通过 jsDelivr CDN 以 ES Module + importmap 引入；<code>OrbitControls</code>、<code>RoomEnvironment</code> 同属 three 官方 examples（MIT）。</li>
+              <li><b>模型</b>：全部由代码中的基础几何体（Box / Cylinder / Extrude / Tube / Plane）程序化生成，不加载任何外部模型、贴图或字体文件；冲孔网纹理由 Canvas 即时绘制。</li>
+              <li><b>结构简化</b>：尺寸比例、插槽数量、接口位置为示意性安排，未对应任何真实品牌机型。</li>
+            </ul>
+          </section>
+          <section>
+            <div class="safety">
+              <strong>安全提示</strong>
+              涉及真实拆机时，请务必先断开电源并拔掉电源线；接触内部硬件前先释放身体静电（如触摸接地金属）；自行拆机会影响部分品牌的保修条款，动手前请确认保修状态。本页面不提供具体拆装指导步骤。<br>
+              笔记本内置电池若出现鼓包（底盖变形、触控板顶起、机身不平），请停止使用与充电，不要按压或刺穿电池，交由专业机构处理。
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="detail" id="detail">
+        <p class="empty">点击模型中的部件，或从「部件清单」中选择，查看它的名称与作用。</p>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ============================================================
+   0. 全局状态
+   ============================================================ */
+const state = {
+  model: 'pc',      // 当前机型：pc | laptop
+  step: 0,          // 0 整机 … 最后一拆解步
+  power: false,     // 通电演示
+  ghost: false,     // 透明机箱 / 外壳
+  spin: false,      // 自动旋转
+  selected: null,   // 选中的部件 id
+  hovered: null
+};
+
+/* 两套机型各自的拆解流程（第 0 步恒为「整机」，其余为依次拆解） */
+const STEPS_PC = [
+  { n: '整机',           d: '装配完整状态，先整体观察外部结构。' },
+  { n: '断电',           d: '演示切断供电：指示灯熄灭、风扇停转。' },
+  { n: '拆侧板',         d: '移除侧透玻璃，露出机箱内部。' },
+  { n: '拆显卡',         d: '松开固定并向外抽出独立显卡。' },
+  { n: '拆内存',         d: '内存条从插槽中向上脱离。' },
+  { n: '拆散热器与 CPU',  d: '先移开散热器，再取出处理器。' },
+  { n: '拆电源',         d: '电源连同线缆从机箱后部移出。' },
+  { n: '拆主板',         d: '移除固定件后取出主板。' }
+];
+const STEPS_LAPTOP = [
+  { n: '整机',           d: '开盖、装配完整状态，先整体观察外部结构。' },
+  { n: '断电',           d: '演示切断供电：屏幕熄灭、风扇停转。' },
+  { n: '拆底壳',         d: '拧下固定螺丝，取下底部盖板，露出内部。' },
+  { n: '断电池',         d: '内置电池是机身内部供电来源，拆卸前先断开。' },
+  { n: '拆散热模组',     d: '取下风扇与热管散热组件，露出主板表面。' },
+  { n: '拆内存与存储',   d: 'SO-DIMM 内存、M.2 固态与无线网卡。' },
+  { n: '拆主板',         d: '断开排线后取出主板（CPU 集成在主板上）。' },
+  { n: '拆屏幕',         d: '松开转轴与屏线，取下整个屏幕总成。' }
+];
+let STEPS = STEPS_PC;
+
+/* ============================================================
+   1. 渲染器 / 场景 / 相机
+   ============================================================ */
+const stageEl = document.getElementById('stage');
+const canvas = document.getElementById('scene');
+function showWebGLFallback(msg) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#a9c0d8;font-size:13px;line-height:1.8;z-index:8';
+  box.innerHTML = '<div>当前浏览器未能启用 WebGL，无法显示 3D 模型。<br>请更换支持 WebGL 的浏览器（如最新版 Chrome / Edge / Safari），<br>或在浏览器设置中开启硬件加速后重试。</div>';
+  document.getElementById('stage').appendChild(box);
+  if (msg) console.warn(msg);
+}
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas, antialias: true, alpha: true, powerPreference: 'high-performance'
+  });
+} catch (err) {
+  showWebGLFallback(err);
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.24;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearAlpha(0);
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(38, 1, 1, 2000);
+camera.position.set(-96, 52, 122);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.075;
+controls.rotateSpeed = 0.85;
+controls.zoomSpeed = 0.9;
+controls.enablePan = false;
+controls.minDistance = 34;
+controls.maxDistance = 260;
+controls.minPolarAngle = 0.18;
+controls.maxPolarAngle = Math.PI * 0.56;
+controls.autoRotateSpeed = 0.7;
+controls.target.set(0, 22, 0);
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+
+// 环境反射（金属质感）
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+const envRT = pmrem.fromScene(new RoomEnvironment(), 0.03);
+scene.environment = envRT.texture;
+
+// 灯光
+scene.add(new THREE.HemisphereLight(0xb6d4ff, 0x161d27, 1.15));
+
+const key = new THREE.DirectionalLight(0xfff2e2, 3.2);
+key.position.set(-66, 108, 86);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.near = 20;
+key.shadow.camera.far = 320;
+key.shadow.camera.left = -70;
+key.shadow.camera.right = 70;
+key.shadow.camera.top = 80;
+key.shadow.camera.bottom = -30;
+key.shadow.bias = -0.0012;
+key.shadow.normalBias = 0.5;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0xbcd8ff, 1.5);
+fill.position.set(96, 42, 58);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0x4de3ff, 1.4);
+rim.position.set(24, 36, -100);
+scene.add(rim);
+
+const glowLight = new THREE.PointLight(0x35d8ff, 0, 160, 2);
+glowLight.position.set(-6, 26, 6);
+scene.add(glowLight);
+
+// 底部补光：笔记本以底部为主视角时需要照亮底面与内部
+const underLight = new THREE.DirectionalLight(0xdfeeff, 6.6);
+underLight.position.set(-52, -78, 66);
+underLight.visible = false;
+scene.add(underLight);
+
+const underFill = new THREE.PointLight(0x9fd6ff, 55, 120, 2);
+underFill.position.set(0, -14, 16);
+underFill.visible = false;
+scene.add(underFill);
+
+// 机箱内部补光：让透过侧透玻璃看到的结构更清晰
+const innerFill = new THREE.PointLight(0xdcebff, 40, 90, 2);
+innerFill.position.set(-2, 27, 2);
+scene.add(innerFill);
+
+const innerLight = new THREE.PointLight(0xffc27a, 0, 90, 2);
+innerLight.position.set(2, 12, -4);
+scene.add(innerLight);
+
+/* 地面阴影 + 网格 */
+const shadowPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.ShadowMaterial({ opacity: 0.42, color: 0x000000 })
+);
+shadowPlane.rotation.x = -Math.PI / 2;
+shadowPlane.position.y = -1.36;
+shadowPlane.receiveShadow = true;
+scene.add(shadowPlane);
+
+const grid = new THREE.GridHelper(320, 32, 0x2a6c85, 0x16283a);
+grid.material.transparent = true;
+grid.material.opacity = 0.35;
+grid.position.y = -1.4;
+scene.add(grid);
+
+/* ============================================================
+   2. 材质与通用几何工具
+   ============================================================ */
+const M = {
+  metalDark: (c = 0x2b313b, r = 0.42) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.9, roughness: r, envMapIntensity: 0.62 }),
+  metalLight: (c = 0x9aa4b2, r = 0.3) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.95, roughness: r, envMapIntensity: 0.9 }),
+  plastic: (c = 0x161a20, r = 0.62) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.08, roughness: r, envMapIntensity: 0.45 }),
+  paint: (c = 0x1b1f26, r = 0.72) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.3, roughness: r, envMapIntensity: 0.35 }),
+  pcb: (c = 0x0f3a2c) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.2, roughness: 0.66, envMapIntensity: 0.5 }),
+  copper: () => new THREE.MeshStandardMaterial({ color: 0xb4743c, metalness: 1.0, roughness: 0.32 }),
+  glass: () => new THREE.MeshPhysicalMaterial({
+    color: 0x8fb3c9, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.085,
+    clearcoat: 0.35, clearcoatRoughness: 0.08, side: THREE.DoubleSide, envMapIntensity: 0.55,
+    depthWrite: false
+  }),
+  led: (c) => new THREE.MeshStandardMaterial({ color: 0x0a0d10, emissive: c, emissiveIntensity: 0, roughness: 0.4, metalness: 0.1 })
+};
+
+function box(w, h, d, mat, x, y, z, parent) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+function cyl(rt, rb, h, seg, mat, x, y, z, parent) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+
+/* 冲孔网纹理（程序生成，无外部图片） */
+function perfAlpha(size = 128, step = 9, r = 2.6) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, size, size);
+  g.fillStyle = '#000';
+  for (let y = step / 2; y < size; y += step) {
+    for (let x = step / 2; x < size; x += step) {
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+const perfTex = perfAlpha();
+const perfTex2 = perfAlpha();
+perfTex2.repeat.set(8, 14);
+perfTex.repeat.set(3, 6);
+
+/* 风扇生成器：frame + rotor（rotor 沿局部 z 轴朝向） */
+const fans = [];
+function makeFan(size = 11.6, depth = 2.4, opts = {}) {
+  const g = new THREE.Group();
+  const s = size / 2;
+
+  // 方形外框（带圆孔）
+  const shape = new THREE.Shape();
+  shape.moveTo(-s, -s); shape.lineTo(s, -s); shape.lineTo(s, s); shape.lineTo(-s, s); shape.closePath();
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, s * 0.9, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: depth, bevelEnabled: true, bevelSize: 0.18, bevelThickness: 0.18, bevelSegments: 1, curveSegments: 24 });
+  geo.translate(0, 0, -depth / 2);
+  const frame = new THREE.Mesh(geo, M.plastic(opts.frameColor ?? 0x14181e, 0.72));
+  frame.castShadow = true; frame.receiveShadow = true;
+  g.add(frame);
+
+  // 转子
+  const rotor = new THREE.Group();
+  const hub = cyl(size * 0.28, size * 0.28, depth * 0.72, 20, M.plastic(0x1b2029, 0.5), 0, 0, 0, rotor);
+  hub.rotation.x = Math.PI / 2;
+  const bladeMat = opts.bladeMat || M.plastic(0x2a3038, 0.55);
+  const n = 7;
+  for (let i = 0; i < n; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(size * 0.17, size * 0.78, 0.14), bladeMat);
+    b.position.set(0, size * 0.30, 0);
+    b.rotation.z = 0;
+    const pivot = new THREE.Group();
+    pivot.rotation.z = (i / n) * Math.PI * 2;
+    b.rotation.x = 0.42;
+    b.castShadow = true;
+    pivot.add(b);
+    rotor.add(pivot);
+  }
+  // 中心贴纸
+  const cap = new THREE.Mesh(new THREE.CircleGeometry(size * 0.18, 20), M.metalLight(0x515c6b, 0.45));
+  cap.position.z = depth * 0.37;
+  rotor.add(cap);
+  g.add(rotor);
+
+  // 四角减震垫
+  const padMat = M.plastic(0x0b0e12, 0.9);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const p = cyl(0.55, 0.55, depth + 0.25, 10, padMat, sx * (s - 0.5), sy * (s - 0.5), 0, g);
+    p.rotation.x = Math.PI / 2;
+  }
+  g.userData.rotor = rotor;
+  return g;
+}
+function registerFan(group, speed = 1) {
+  group.userData.spinSpeed = speed;
+  fans.push(group);
+  return group;
+}
+
+/* 螺丝 */
+function makeScrew(r = 0.62, h = 0.42, parent) {
+  const g = new THREE.Group();
+  const body = cyl(r, r, h, 16, M.metalLight(0x8e99a8, 0.28), 0, 0, 0, g);
+  body.rotation.x = Math.PI / 2;
+  const slot = box(r * 1.65, 0.16, 0.1, M.metalDark(0x2a3038, 0.5), 0, 0, h / 2 + 0.02, g);
+  if (parent) parent.add(g);
+  return g;
+}
+
+/* 线缆 */
+const cableMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, metalness: 0.1, roughness: 0.78 });
+const cableMatRed = new THREE.MeshStandardMaterial({ color: 0x5c1a1c, metalness: 0.1, roughness: 0.78 });
+function makeCable(points, radius = 0.42, mat = cableMat, parent) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+  const geo = new THREE.TubeGeometry(curve, 48, radius, 8, false);
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+
+/* ============================================================
+   3. 部件注册表
+   ------------------------------------------------------------
+   层级：root
+     ├─ case        机箱框架（底板/顶板/前框/背板/主板托盘/电源仓罩）
+     ├─ glass       侧透玻璃面板（含固定螺丝）
+     ├─ mb          主板（PCB/供电散热/芯片组散热/插槽/后置接口）
+     ├─ cpu         处理器
+     ├─ cooler      塔式散热器（底座/热管/鳍片/风扇）
+     ├─ ram1 ram2   内存条
+     ├─ gpu         独立显卡（PCB/外壳/双风扇/背板/挡板）
+     ├─ psu         电源
+     ├─ ssd hdd     固态 / 机械硬盘
+     ├─ fanFront1/2 fanRear  机箱风扇
+     ├─ cables      供电与数据线缆
+     └─ screws      主要螺丝
+   拆解顺序：整机 → 断电 → 侧板 → 显卡 → 内存 → 散热器&CPU → 电源 → 主板
+   ============================================================ */
+/* 两套模型各挂在一个独立根组下，切换机型时只切换可见性与数据指针 */
+const rootPC = new THREE.Group();
+const rootLaptop = new THREE.Group();
+rootLaptop.visible = false;
+scene.add(rootPC, rootLaptop);
+
+let root = rootPC;          // 建模期指向当前正在构建的模型
+let PARTS = [];             // 当前机型部件数组
+let PART_MAP = {};
+const ledMats = [];
+
+function newPart(id, name, role, note, step, offset, rot) {
+  const g = new THREE.Group();
+  g.name = id;
+  g.userData.partId = id;
+  root.add(g);
+  const p = {
+    id, name, role, note, step,
+    group: g,
+    offset: new THREE.Vector3(offset[0], offset[1], offset[2]),
+    rot: new THREE.Vector3(rot ? rot[0] : 0, rot ? rot[1] : 0, rot ? rot[2] : 0),
+    t: 0, target: 0, box: null
+  };
+  PARTS.push(p);
+  PART_MAP[id] = p;
+  return p;
+}
+
+/* ---------- 机箱框架 ---------- */
+const CW = 21, CD = 46, CH = 46;            // 宽 / 深 / 高
+const pCase = newPart('case', '机箱框架', '承载并固定主板、显卡、电源等所有部件，同时构成风道、提供结构强度与电磁屏蔽。', '前面板冲孔进风、后部排风，形成「前进后出」的基本风道。', 99, [0, 0, 0]);
+{
+  const g = pCase.group;
+  const matShell = M.paint(0x1d2128, 0.7);
+  const matShell2 = M.paint(0x181c22, 0.78);
+
+  box(CW, 0.8, CD, matShell, 0, 0.4, 0, g);                    // 底板
+  box(CW, 0.8, CD, matShell, 0, 45.4, 0, g);                   // 顶板
+  box(0.6, 44.4, CD, matShell2, 10.5, 23, 0, g);               // 右侧板
+  box(CW, 44.4, 0.8, matShell, 0, 23, -22.8, g);               // 背板
+  box(0.5, 44, 45, M.paint(0x22262d, 0.8), 6.8, 23, 0, g); // 主板托盘
+
+  // 前面板边框 + 冲孔网
+  box(CW, 2.4, 1.1, matShell, 0, 44.2, 22.5, g);
+  box(CW, 4.2, 1.1, matShell, 0, 3.0, 22.5, g);
+  box(2.2, 41, 1.1, matShell, -9.4, 23, 22.5, g);
+  box(2.2, 41, 1.1, matShell, 9.4, 23, 22.5, g);
+  const frontMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(16.4, 36.5),
+    new THREE.MeshStandardMaterial({
+      color: 0x1b2027, metalness: 0.85, roughness: 0.5,
+      alphaMap: perfTex, alphaTest: 0.45, side: THREE.DoubleSide
+    })
+  );
+  frontMesh.position.set(0, 24.6, 22.5);
+  frontMesh.castShadow = false;
+  g.add(frontMesh);
+
+  // 顶部散热网
+  const topMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 30),
+    new THREE.MeshStandardMaterial({
+      color: 0x1b2027, metalness: 0.9, roughness: 0.5,
+      alphaMap: perfTex2, alphaTest: 0.45, side: THREE.DoubleSide
+    })
+  );
+  topMesh.rotation.x = -Math.PI / 2;
+  topMesh.position.set(0, 45.85, -2);
+  g.add(topMesh);
+
+  // 顶部前面板 I/O
+  box(3.2, 1.1, 1.6, M.plastic(0x11151a, 0.5), 5.5, 44.9, 21.4, g);
+  const pwrLed = new THREE.MeshStandardMaterial({ color: 0x0a0f13, emissive: 0x59f2ff, emissiveIntensity: 0, roughness: 0.3 });
+  ledMats.push({ mat: pwrLed, level: 2.6 });
+  const led1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), pwrLed);
+  led1.position.set(4.5, 44.95, 22.25);
+  g.add(led1);
+  box(1.6, 0.9, 0.6, M.plastic(0x0c0f13, 0.8), 6.5, 44.9, 22.3, g); // 按钮
+
+  // 机箱边缘金属压条 + 顶部内侧氛围灯带
+  const trimMat = M.metalLight(0x6b7686, 0.42);
+  for (const sx of [-1, 1]) {
+    box(0.5, 44.4, 0.5, trimMat, sx * 10.2, 23, 22.2, g);
+    box(0.5, 44.4, 0.5, trimMat, sx * 10.2, 23, -22.2, g);
+  }
+  const ambMat = new THREE.MeshStandardMaterial({ color: 0x0a0e13, emissive: 0x3fe0ff, emissiveIntensity: 0, roughness: 0.4 });
+  ledMats.push({ mat: ambMat, level: 2.8 });
+  const amb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 40), ambMat);
+  amb.position.set(-9.9, 44.2, 0);
+  g.add(amb);
+
+  // 电源仓罩（带冲孔散热窗）
+  box(13.6, 0.6, 15.4, M.paint(0x1a1e25, 0.75), 3.4, 9.1, -14.3, g);
+  const shroudVent = new THREE.Mesh(
+    new THREE.PlaneGeometry(9.5, 11),
+    new THREE.MeshStandardMaterial({ color: 0x11151a, metalness: 0.8, roughness: 0.55, alphaMap: perfTex, alphaTest: 0.45, side: THREE.DoubleSide })
+  );
+  shroudVent.rotation.x = -Math.PI / 2;
+  shroudVent.position.set(3.4, 9.41, -14.3);
+  g.add(shroudVent);
+  box(0.7, 8.4, 15.4, M.paint(0x1a1e25, 0.75), -3.0, 5.2, -14.3, g);
+  box(13.6, 1.4, 0.5, M.paint(0x232932, 0.7), 3.4, 9.4, -6.75, g);
+
+  // 背板：扩展槽盖板 / 后置风扇网 / 电源开孔框
+  for (let i = 0; i < 5; i++) {
+    box(8.6, 1.5, 0.35, M.metalDark(0x2c333d, 0.4), 2.6, 11.4 + i * 2.05, -22.35, g);
+  }
+  const backMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 16),
+    new THREE.MeshStandardMaterial({ color: 0x1b2027, metalness: 0.85, roughness: 0.5, alphaMap: perfTex, alphaTest: 0.45, side: THREE.DoubleSide })
+  );
+  backMesh.rotation.y = Math.PI;
+  backMesh.position.set(0, 29, -22.36);
+  g.add(backMesh);
+  box(13, 8.6, 0.5, M.metalDark(0x151a20, 0.55), 3.4, 4.9, -22.3, g);
+
+  // 脚垫
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    cyl(1.4, 1.7, 1.3, 12, M.plastic(0x0a0d11, 0.85), sx * 8.6, -0.65, sz * 19.4, g);
+  }
+}
+
+/* ---------- 侧透玻璃面板 ---------- */
+const pGlass = newPart('glass', '侧透玻璃面板', '机箱侧面盖板，既封闭风道、降低噪音与灰尘进入，也用于展示内部硬件。', '透明面板多为钢化玻璃或亚克力，拆装时注意轻放，避免边角受力。', 2, [-26, 2, 2], [0, -0.55, 0]);
+{
+  const g = pGlass.group;
+  const panel = box(0.28, 42.6, 43.6, M.glass(), -10.55, 23, 0, g);
+  panel.castShadow = false;
+  panel.receiveShadow = false;
+  // 玻璃面板本身不参与拾取，避免遮挡内部部件的点击（点击边框仍可选中它）
+  panel.raycast = () => {};
+  // 边框
+  const frameMat = M.metalDark(0x2a3039, 0.4);
+  box(0.6, 1.0, 43.6, frameMat, -10.55, 1.6, 0, g);
+  box(0.6, 1.0, 43.6, frameMat, -10.55, 44.4, 0, g);
+  box(0.6, 42.6, 1.0, frameMat, -10.55, 23, 21.8, g);
+  box(0.6, 42.6, 1.0, frameMat, -10.55, 23, -21.8, g);
+  // 手拧螺丝（归属 screws 部件）
+  g.userData.screws = [];
+  for (const y of [3.4, 43]) for (const z of [-20.2, 20.2]) {
+    const s = makeScrew(0.7, 0.5);
+    s.position.set(-10.95, y, z);
+    s.userData.partId = 'screws';
+    g.add(s);
+  }
+}
+
+/* ---------- 主板 ---------- */
+const pMb = newPart('mb', '主板', '把所有部件连接起来的平台：提供 CPU 插座、内存与显卡插槽、供电与各种接口，并通过总线传输数据。', '不同芯片组决定可支持的 CPU 世代、内存类型与扩展插槽数量。', 7, [0, 18, 0]);
+{
+  const g = pMb.group;
+  const MX = 6.4, MY = 20, MZ = -6;
+  box(0.32, 24.4, 30.5, M.pcb(), MX, MY, MZ, g);                       // PCB
+  // 后置 I/O 与挡板
+  box(0.9, 9, 3.2, M.metalDark(0x39414c, 0.35), MX, 28, -19.6, g);
+  for (let i = 0; i < 4; i++) {
+    box(0.5, 1.1, 1.6, M.plastic(0x0d1116, 0.6), MX - 0.55, 25.5 + i * 1.7, -19.4, g);
+  }
+  // 供电散热片
+  box(2.6, 2.2, 7.6, M.metalDark(0x343c47, 0.34), 5.0, 30.6, -14, g);
+  box(2.6, 8.2, 2.2, M.metalDark(0x343c47, 0.34), 5.0, 26.4, -20.2, g);
+  // 芯片组散热片 + 灯带
+  box(1.6, 6.2, 7.6, M.metalDark(0x2f3742, 0.36), 5.6, 13.4, -3, g);
+  const rgbMat = new THREE.MeshStandardMaterial({ color: 0x0a0d10, emissive: 0x2fd7ff, emissiveIntensity: 0, roughness: 0.4 });
+  ledMats.push({ mat: rgbMat, level: 2.2 });
+  const rgb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 6.4), rgbMat);
+  rgb.position.set(4.75, 13.4, -3);
+  g.add(rgb);
+  // M.2 散热片
+  box(1.2, 2.0, 9.6, M.metalDark(0x3a424e, 0.3), 5.75, 18.6, -8, g);
+  // CPU 插座框
+  box(0.55, 5.6, 5.6, M.plastic(0x14181d, 0.55), 6.05, 26.5, -14, g);
+  box(0.9, 0.6, 1.4, M.metalLight(0x9aa4b2, 0.35), 6.0, 29.6, -12.6, g); // 压杆
+  // 内存插槽
+  for (let i = 0; i < 4; i++) {
+    box(0.9, 13.6, 1.35, M.plastic(0x1c2129, 0.6), 5.9, 25.1, 0.6 + i * 1.75, g);
+  }
+  // PCIe 插槽
+  box(1.2, 1.2, 9.2, M.plastic(0x1c2129, 0.6), 5.85, 15.9, -14.5, g);
+  box(1.2, 1.2, 4.4, M.plastic(0x1c2129, 0.6), 5.85, 15.9, -0.6, g);
+  // 供电接口
+  box(1.6, 4.6, 1.4, M.plastic(0x161b21, 0.65), 5.9, 22.6, 7.6, g);   // 24pin
+  box(1.6, 1.4, 3.0, M.plastic(0x161b21, 0.65), 6.0, 31.4, -19.0, g); // CPU 8pin
+  // 板载元件点缀
+  for (let i = 0; i < 9; i++) {
+    const s = 0.5 + (i % 3) * 0.22;
+    box(s, s, s, M.metalLight(0x5a6675, 0.5), 6.15, 9.4 + (i % 4) * 2.2, 2 + i * 0.85, g);
+  }
+  // 固定螺丝
+  for (const [y, z] of [[8.8, 8.6], [8.8, -20.4], [31.4, 8.6], [31.4, -20.4]]) {
+    const s = makeScrew(0.55, 0.4);
+    s.position.set(6.2, y, z);
+    s.rotation.y = Math.PI / 2;
+    s.userData.partId = 'screws';
+    g.add(s);
+  }
+}
+
+/* ---------- CPU ---------- */
+const pCpu = newPart('cpu', '处理器（CPU）', '执行通用计算的核心芯片：负责指令运算、逻辑判断与系统调度，是整机性能的关键部件之一。', '由基板、芯片与金属顶盖组成，安装时需对准插座方向，针脚或触点十分脆弱。', 5, [-34, 6, 8]);
+{
+  const g = pCpu.group;
+  box(0.42, 4.6, 4.6, M.pcb(0x1d4a3a), 5.62, 26.5, -14, g);            // 基板
+  box(0.5, 3.3, 3.3, M.metalLight(0xcdd5df, 0.22), 5.32, 26.5, -14, g); // 顶盖
+  box(0.62, 3.9, 3.9, M.metalDark(0x8d98a6, 0.35), 5.2, 26.5, -14, g);  // 顶盖边框
+}
+
+/* ---------- 散热器 ---------- */
+const pCooler = newPart('cooler', 'CPU 散热器', '把 CPU 产生的热量经底座与热管传导到大量金属鳍片，再由风扇把热量吹走。', '塔式风冷的散热能力与其体积、热管数量、风扇风量相关，安装时需保证与顶盖充分接触。', 5, [-18, 14, -2]);
+{
+  const g = pCooler.group;
+  // 底座
+  box(1.5, 3.6, 3.6, M.copper(), 4.5, 26.6, -14, g);
+  // 热管
+  for (const [x, z] of [[4.4, -15.0], [4.4, -13.0], [3.4, -15.0], [3.4, -13.0]]) {
+    cyl(0.32, 0.32, 10.4, 12, M.copper(), x, 33.6, z, g);
+  }
+  // 鳍片
+  const finMat = M.metalLight(0xb9c2cf, 0.28);
+  for (let i = 0; i < 15; i++) {
+    box(7.4, 0.2, 11.2, finMat, 1.0, 27.9 + i * 0.76, -14, g);
+  }
+  box(7.6, 0.45, 11.4, M.metalDark(0x39414c, 0.35), 1.0, 39.1, -14, g);
+  // 风扇（朝向 +z）
+  const fan = makeFan(11.0, 2.3, { frameColor: 0x15191f });
+  fan.position.set(1.0, 33.0, -7.2);
+  g.add(fan);
+  registerFan(fan, 1.0);
+}
+
+/* ---------- 内存条 ---------- */
+function buildRam(id, z, offset, name) {
+  const p = newPart(id, name, '内存（RAM）：临时存放正在运行的程序与数据，容量与频率影响多任务处理与大型软件的流畅度。', '断电后内存中的数据会丢失；不同代数的内存接口互不兼容，不能混插。', 4, offset);
+  const g = p.group;
+  box(3.3, 13.2, 0.26, M.pcb(0x14342a), 4.55, 25.1, z, g);              // PCB
+  box(3.4, 13.0, 0.62, M.metalDark(0x39424f, 0.34), 4.55, 25.1, z, g);  // 金属马甲
+  // 顶部导光条
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x0b0e12, emissive: 0x53e6ff, emissiveIntensity: 0, roughness: 0.35 });
+  ledMats.push({ mat: barMat, level: 2.0 });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.0, 0.75), barMat);
+  bar.position.set(4.55, 31.6, z);
+  g.add(bar);
+  // 金手指
+  box(2.6, 0.55, 0.72, M.metalLight(0xd8b165, 0.3), 4.55, 18.65, z, g);
+  return p;
+}
+buildRam('ram1', 2.35, [-24, 12, 2], '内存条 ①');
+buildRam('ram2', 5.85, [-30, 16, 8], '内存条 ②');
+
+/* ---------- 显卡（横插在 PCIe 插槽上，风扇朝下） ---------- */
+const pGpu = newPart('gpu', '独立显卡', '负责图形渲染与大量并行计算：把画面数据转换成显示器能识别的信号，也常用于加速计算任务。', '由 GPU 芯片、显存、供电与散热模块组成；功耗较高，需要独立的辅助供电接口。', 3, [-30, -2, 4]);
+{
+  const g = pGpu.group;
+  const gx = 3.42, gz = -10.2;
+  // 挡板（机箱后部）
+  box(1.2, 5.8, 0.9, M.metalDark(0x39414c, 0.32), gx, 13.2, -20.3, g);
+  for (let i = 0; i < 3; i++) box(1.3, 0.45, 1.5, M.plastic(0x0d1116, 0.5), gx - 0.1, 11.2 + i * 1.7, -20.3, g);
+  // PCB
+  box(4.9, 0.24, 19.0, M.pcb(0x1c3a2a), gx, 15.72, gz, g);
+  // 外壳（PCB 下方，含两颗风扇）
+  box(4.8, 1.7, 19.0, M.plastic(0x181c22, 0.5), gx, 14.8, gz, g);
+  // 背板（PCB 上方）
+  box(4.8, 0.22, 19.2, M.metalDark(0x333b46, 0.36), gx, 15.94, gz, g);
+  // 两颗轴流风扇（朝下进风）
+  for (const z of [-15.2, -5.2]) {
+    const fan = makeFan(8.0, 1.5, { frameColor: 0x101419 });
+    fan.position.set(gx, 13.9, z);
+    fan.rotation.x = Math.PI / 2;
+    g.add(fan);
+    registerFan(fan, 1.9);
+  }
+  // 背板发光标识 + 辅助供电接口
+  const gpuLed = new THREE.MeshStandardMaterial({ color: 0x0b0e12, emissive: 0x7cf2ff, emissiveIntensity: 0, roughness: 0.35 });
+  ledMats.push({ mat: gpuLed, level: 2.4 });
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.45), gpuLed);
+  strip.position.set(gx, 16.07, -17.6);
+  g.add(strip);
+  box(1.5, 1.2, 2.3, M.plastic(0x12161b, 0.6), gx + 1.0, 16.6, -4.6, g);
+  // 侧面装饰：靠近侧透玻璃的一侧加一条亮边，让显卡轮廓更易辨认
+  box(0.35, 0.55, 17.6, M.metalLight(0x8e9bab, 0.35), gx - 2.35, 15.55, gz, g);
+  box(0.18, 0.28, 14.0, new THREE.MeshStandardMaterial({ color: 0x0b0e12, emissive: 0x35d8ff, emissiveIntensity: 0.35, roughness: 0.4 }), gx - 2.42, 14.55, gz, g);
+  // 背板上的深色装饰板，避免整块金属板过于单调
+  box(3.6, 0.08, 15.0, M.plastic(0x14181e, 0.55), gx + 0.3, 16.06, gz - 0.5, g);
+  // 挡板固定螺丝
+  const s = makeScrew(0.55, 0.4);
+  s.position.set(gx, 16.3, -20.6);
+  s.userData.partId = 'screws';
+  g.add(s);
+}
+
+/* ---------- 电源 ---------- */
+const pPsu = newPart('psu', '电源（PSU）', '把市电交流电转换成机箱内部各部件需要的低压直流电，并按功率分配输出。', '额定功率、转换效率与接口数量是主要规格；高功耗显卡需要足够的独立供电接口。', 6, [-16, -3, -6]);
+{
+  const g = pPsu.group;
+  box(13.6, 8.2, 15, M.paint(0x23282f, 0.68), 3.4, 4.9, -14.5, g);
+  // 后部：风扇网 + 模块化接口
+  const grille = new THREE.Mesh(
+    new THREE.CircleGeometry(5.4, 32),
+    new THREE.MeshStandardMaterial({ color: 0x11151a, metalness: 0.6, roughness: 0.6, alphaMap: perfTex, alphaTest: 0.45, side: THREE.DoubleSide })
+  );
+  grille.rotation.y = Math.PI;
+  grille.position.set(3.2, 4.9, -22.12);
+  g.add(grille);
+  for (let i = 0; i < 3; i++) {
+    box(2.0, 1.5, 0.5, M.plastic(0x0e1216, 0.6), 8.6, 3.4 + i * 2.0, -22.1, g);
+  }
+  box(4.6, 3.2, 0.12, M.plastic(0x2b2a25, 0.7), -0.6, 5.0, -22.06, g); // 铭牌
+  const psuLed = new THREE.MeshStandardMaterial({ color: 0x0a0f13, emissive: 0x4be3a4, emissiveIntensity: 0, roughness: 0.3 });
+  ledMats.push({ mat: psuLed, level: 2.2 });
+  const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.35), psuLed);
+  l.position.set(0.9, 8.55, -22.05);
+  g.add(l);
+  // 顶部走线孔边缘
+  box(2.2, 0.35, 3.4, M.plastic(0x101419, 0.7), 7.4, 9.05, -12, g);
+}
+
+/* ---------- 机械硬盘 ---------- */
+const pHdd = newPart('hdd', '机械硬盘（HDD）', '通过旋转磁盘与磁头读写数据，单位容量成本低，适合存放大量文件与备份。', '内部有运动部件，运行时避免震动；读写时会有轻微噪音与延迟。', 6, [-4, -7, 10]);
+{
+  const g = pHdd.group;
+  box(10.2, 2.6, 14.7, M.metalDark(0x3c444f, 0.36), 1.5, 10.45, 11, g);
+  box(9.4, 0.15, 13.6, M.metalDark(0x5c6674, 0.45), 1.5, 11.8, 11, g);
+  box(1.6, 0.4, 2.2, M.plastic(0x14181d, 0.6), 1.5, 11.81, 16.6, g);   // 接口区
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    cyl(0.35, 0.35, 0.2, 10, M.metalLight(0x7d8794, 0.4), 1.5 + sx * 4.4, 11.9, 11 + sz * 6.2, g);
+  }
+}
+
+/* ---------- 固态硬盘 ---------- */
+const pSsd = newPart('ssd', '固态硬盘（SSD）', '用闪存颗粒存储数据，没有机械结构，因此读写速度快、抗震、安静。', '常见形态有 2.5 英寸、M.2 等；M.2 固态直接插在主板上，速度通常更高。', 6, [-12, -9, -2]);
+{
+  const g = pSsd.group;
+  box(10.0, 0.72, 7.0, M.metalDark(0x3f4854, 0.38), 1.5, 12.05, 11, g);
+  box(9.2, 0.1, 6.2, M.plastic(0x191d23, 0.55), 1.5, 12.44, 11, g);  // 标签
+  box(2.0, 0.5, 1.2, M.metalLight(0xb9c2cf, 0.35), 1.5, 12.3, 14.1, g);
+}
+
+/* ---------- 机箱风扇 ---------- */
+function buildCaseFan(id, x, y, z, name, speed) {
+  const p = newPart(id, name, '推动空气流动，与前面板进风、后部排风共同构成机箱风道，降低内部温度。', '风量与风压各有侧重；灰尘积累会明显降低散热效率，可定期清理滤网。', 99, [0, 0, 0]);
+  const fan = makeFan(11.6, 2.4, { frameColor: 0x13171d });
+  fan.position.set(x, y, z);
+  p.group.add(fan);
+  registerFan(fan, speed);
+  return p;
+}
+buildCaseFan('fanFront1', 0.9, 13.4, 19.0, '前置进风风扇 ①', 1.0);
+buildCaseFan('fanFront2', 0.9, 27.2, 19.0, '前置进风风扇 ②', 1.0);
+buildCaseFan('fanRear', -0.3, 28.0, -21.0, '后置排风风扇', 1.0);
+
+/* ---------- 线缆 ---------- */
+const pCables = newPart('cables', '供电与数据线缆', '为各部件传输电力与数据信号：主板 24pin、CPU 8pin、显卡辅助供电、硬盘数据线等。', '线材整理（走线）会影响风道与观感；不同电源的模组线不可随意混用。', 6, [-6, 4, 4]);
+{
+  const g = pCables.group;
+  // 24pin 主板供电
+  makeCable([[4.2, 9.0, -12], [5.6, 13.5, -9], [6.4, 17.5, -1], [6.3, 21.0, 6.0], [5.95, 22.6, 7.4]], 0.55, cableMat, g);
+  // CPU 8pin
+  makeCable([[2.6, 9.0, -16], [5.0, 14.0, -18.5], [6.6, 24.0, -19.4], [6.2, 30.9, -19.0]], 0.42, cableMat, g);
+  // 显卡辅助供电
+  makeCable([[6.4, 9.0, -15.5], [5.6, 12.4, -12.6], [4.6, 15.2, -7.5], [4.4, 16.7, -4.6]], 0.46, cableMatRed, g);
+  // SATA 数据线
+  makeCable([[7.2, 9.0, -9], [4.4, 10.2, -2], [2.0, 11.6, 8], [1.8, 12.2, 10.5]], 0.3, cableMat, g);
+}
+
+/* ---------- 主要螺丝 ---------- */
+const pScrews = newPart('screws', '主要螺丝', '固定面板、板卡与电源，同时保证部件与机箱之间的机械稳定与接地。', '不同部位使用不同规格的螺丝，过度用力可能损坏螺纹或板卡。', 2, [0, 0, 0]);
+// 电源固定螺丝（后部）
+for (const y of [2.4, 7.4]) {
+  const s = makeScrew(0.6, 0.45);
+  s.position.set(8.4, y, -22.55);
+  s.rotation.y = Math.PI;
+  s.userData.partId = 'screws';
+  pScrews.group.add(s);
+}
+
+/* 计算每个部件的局部包围盒（用于视角自适应） */
+root.updateMatrixWorld(true);
+for (const p of PARTS) {
+  p.box = new THREE.Box3().setFromObject(p.group);
+}
+
+/* ============================================================
+   3b. 笔记本模型（程序化）
+   ------------------------------------------------------------
+   层级：rootLaptop
+     ├─ lpBase      底盖（D 面：底板 / 侧壁 / 脚垫 / 进风网）
+     ├─ lpScrews    底盖螺丝
+     ├─ lpDeck      键盘面（C 面：半透明板 / 键帽 / 触控板 / 电源键）
+     ├─ lpBattery   内置电池（含排线）
+     ├─ lpMb        主板（I/O 接口 / 插槽 / 芯片）
+     ├─ lpCpu       处理器（板载封装，与主板同步位移）
+     ├─ lpHeatpipe  散热模组（冷头 / 热管 / 鳍片）
+     ├─ lpFan1/2    散热风扇
+     ├─ lpRam       SO-DIMM 内存
+     ├─ lpSsd       M.2 固态
+     ├─ lpWifi      无线网卡
+     └─ lpScreen    屏幕总成（转轴 / 面板 / 摄像头 / 屏线）
+   拆解顺序：整机 → 断电 → 底壳 → 电池 → 散热模组 → 内存与存储 → 主板 → 屏幕
+   ============================================================ */
+const PARTS_PC = PARTS, PART_MAP_PC = PART_MAP;
+
+root = rootLaptop;
+PARTS = [];
+PART_MAP = {};
+
+const LW = 32, LD = 22;          // 机身宽 / 深
+let lpDeckMat = null, lpDeckKeys = null;
+
+/* ---------- 底盖 ---------- */
+const pLpBase = newPart('lpBase', '底盖（D 面）',
+  '机身底部的盖板：封闭内部空间、保护主板与电池，同时提供进风网孔与脚垫。',
+  '多数机型的保修标签或螺丝标记就在这一面；拆之前需要先确认保修状态。',
+  2, [-24, 0, 4], [0, 0, 0.06]);
+{
+  const g = pLpBase.group;
+  const shell = new THREE.MeshStandardMaterial({ color: 0x3a4350, metalness: 0.06, roughness: 0.62, envMapIntensity: 0.35 });
+  box(LW, 0.6, LD, shell, 0, 0.64, 0, g);                        // 底板
+  box(LW, 1.6, 0.6, shell, 0, 1.68, -10.7, g);                   // 后侧壁
+  box(LW - 1, 1.6, 0.6, shell, 0, 1.68, 10.7, g);                // 前侧壁
+  box(0.6, 1.6, LD, shell, 15.7, 1.68, 0, g);
+  box(0.6, 1.6, LD, shell, -15.7, 1.68, 0, g);
+
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    cyl(0.8, 0.92, 0.34, 12, M.plastic(0x0c1015, 0.92), sx * 12.5, 0.17, sz * 8, g);
+  }
+
+  const vent = new THREE.Mesh(new THREE.PlaneGeometry(15, 12),
+    new THREE.MeshStandardMaterial({ color: 0x2e3742, metalness: 0.18, roughness: 0.65, alphaMap: perfTex2, alphaTest: 0.5, side: THREE.DoubleSide }));
+  vent.rotation.x = Math.PI / 2;
+  vent.position.set(-2.5, 0.335, 3);
+  g.add(vent);
+
+  const lbl = new THREE.Mesh(new THREE.PlaneGeometry(9, 3), 
+    new THREE.MeshStandardMaterial({ color: 0x59636f, metalness: 0.2, roughness: 0.82 }));
+  lbl.rotation.x = Math.PI / 2;
+  lbl.position.set(9.6, 0.34, 4.6);
+  g.add(lbl);
+}
+
+/* ---------- 底盖螺丝 ---------- */
+const pLpScrews = newPart('lpScrews', '底盖螺丝',
+  '把底盖压紧在机身框架上；不同位置的螺丝长度可能不同，混装可能顶到内部结构。',
+  '示意中集中展示，真实机型的数量与位置各不相同。',
+  2, [0, 0, 0]);
+{
+  const pts = [[-14, -9], [14, -9], [-14, 9], [14, 9], [-14, 0], [14, 0], [0, -9.3], [6, 9.3], [-6, 9.3]];
+  for (const [x, z] of pts) {
+    const sc = makeScrew(0.46, 0.3, pLpScrews.group);
+    sc.position.set(x, 0.3, z);
+    sc.rotation.x = Math.PI / 2;
+  }
+}
+
+/* ---------- 键盘面（C 面） ---------- */
+const pLpDeck = newPart('lpDeck', '键盘面（C 面）',
+  '机身顶面：承载键盘、触控板与掌托，把内部结构与使用者隔开，也参与一部分结构强度。',
+  '示例中板面做了半透明处理，便于不拆也能看到内部；真实机身此处为不透明外壳。',
+  99, [0, 0, 0]);
+{
+  const g = pLpDeck.group;
+  lpDeckMat = new THREE.MeshPhysicalMaterial({
+    color: 0x28313d, metalness: 0.3, roughness: 0.32, transparent: true,
+    opacity: 0.3, depthWrite: false, envMapIntensity: 0.5, side: THREE.DoubleSide
+  });
+  const plate = box(LW - 0.4, 0.3, LD - 0.4, lpDeckMat, 0, 2.36, 0, g);
+  plate.castShadow = false;
+  plate.raycast = () => {};                    // 点击穿透，直接选中内部部件
+
+  const rim = M.paint(0x272d36, 0.6);
+  box(LW, 0.5, 0.8, rim, 0, 2.34, -10.6, g);
+  box(LW, 0.5, 0.8, rim, 0, 2.34, 10.6, g);
+  box(0.8, 0.5, LD, rim, 15.6, 2.34, 0, g);
+  box(0.8, 0.5, LD, rim, -15.6, 2.34, 0, g);
+
+  lpDeckKeys = new THREE.Group();
+  g.add(lpDeckKeys);
+  const keyMat = M.plastic(0x10151b, 0.72);
+  const kw = 1.62, kh = 1.42, gap = 0.22;
+  for (let r = 0; r < 4; r++) {
+    const z = -8.2 + r * (kh + gap);
+    const cols = 13, total = cols * (kw + gap) - gap;
+    for (let c = 0; c < cols; c++) {
+      box(kw, 0.3, kh, keyMat, -total / 2 + kw / 2 + c * (kw + gap), 2.62, z, lpDeckKeys);
+    }
+  }
+  const rowZ = -8.2 + 4 * (kh + gap);
+  const widths = [1.6, 1.6, 1.0, 8.4, 1.0, 1.6, 1.6];
+  const totalW = widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
+  let cx = -totalW / 2;
+  for (const w of widths) {
+    box(w, 0.3, kh, keyMat, cx + w / 2, 2.62, rowZ, lpDeckKeys);
+    cx += w + gap;
+  }
+
+  const tp = box(9.8, 0.08, 6.2, M.metalDark(0x1d232c, 0.5), 0, 2.5, 5.6, g);
+  tp.castShadow = false;
+
+  const pw = cyl(0.72, 0.72, 0.16, 20, M.led(0x2ad4ff), 13.6, 2.5, -9.2, g);
+  ledMats.push({ mat: pw.material, level: 1.1 });
+
+  for (const sx of [-1, 1]) {
+    const sp = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 7.2),
+      new THREE.MeshStandardMaterial({ color: 0x151a21, metalness: 0.4, roughness: 0.7, alphaMap: perfTex, alphaTest: 0.5 }));
+    sp.rotation.x = -Math.PI / 2;
+    sp.position.set(sx * 12.4, 2.54, 1.8);
+    g.add(sp);
+  }
+
+  g.userData.shellMat = lpDeckMat;
+  g.userData.shellKeys = lpDeckKeys;
+}
+
+/* ---------- 屏幕总成 ---------- */
+const pLpScreen = newPart('lpScreen', '屏幕总成（A/B 面）',
+  '由液晶面板、背光、边框、摄像头与转轴组成，负责显示画面，也是整机最脆弱的部件之一。',
+  '屏线连接主板与面板，是全机最容易受伤的排线；不同机型的面板接口与转轴结构差异很大。',
+  7, [24, 3, -8], [0, -0.15, 0]);
+{
+  const g = pLpScreen.group;
+  const pivot = new THREE.Group();
+  pivot.position.set(0, 2.4, -10.8);
+  pivot.rotation.x = -0.30;
+  g.add(pivot);
+
+  const shell = M.paint(0x242a33, 0.6);
+  box(LW, 21, 0.7, shell, 0, 10.6, -0.4, pivot);                                    // A 面
+  box(LW - 1.6, 20, 0.18, M.plastic(0x0c1014, 0.5), 0, 10.5, 0.02, pivot);          // 边框
+
+  const screenMat = new THREE.MeshStandardMaterial({
+    color: 0x0a1620, emissive: 0x1a5a78, emissiveIntensity: 0, metalness: 0.1, roughness: 0.42, envMapIntensity: 0.22
+  });
+  const panel = box(LW - 2.2, 19, 0.1, screenMat, 0, 10.5, 0.14, pivot);
+  panel.castShadow = false;
+  ledMats.push({ mat: screenMat, level: 0.85 });
+
+  box(1.0, 1.0, 0.12, M.plastic(0x05070a, 0.5), 0, 20.3, 0.12, pivot);              // 摄像头
+  for (const sx of [-1, 1]) {
+    const h = cyl(0.62, 0.62, 3.4, 14, M.metalLight(0x6b7787, 0.35), sx * 10.6, 0, 0, pivot);
+    h.rotation.z = Math.PI / 2;
+  }
+}
+
+/* ---------- 内置电池 ---------- */
+const pLpBattery = newPart('lpBattery', '内置电池',
+  '锂电池组，脱离电源适配器时由它为整机供电；容量以瓦时（Wh）计，充放电循环越多，健康度衰减越明显。',
+  '鼓包的电池存在安全风险，不应继续使用、按压或刺穿；断开电池排线通常是内部作业的第一步。',
+  3, [12, -6.5, 5], [0.04, 0, 0.03]);
+{
+  const g = pLpBattery.group;
+  box(25, 0.8, 8.2, M.plastic(0x1c2028, 0.78), 0, 1.28, 4.9, g);
+  box(24.2, 0.06, 3.0, M.paint(0x3f4854, 0.68), 0, 1.71, 5.6, g);                   // 标签
+  for (let i = -1; i <= 1; i++) box(23.4, 0.03, 0.12, M.metalDark(0x2a3038, 0.6), 0, 1.73, 4.9 + i * 2.1, g);
+  makeCable([[6.5, 1.3, 0.9], [4, 1.2, -0.6], [2.6, 1.4, -1.5]], 0.3, cableMatRed, g);  // 电池排线
+}
+
+/* ---------- 主板 ---------- */
+const pLpMb = newPart('lpMb', '主板',
+  '笔记本的平台板：CPU、内存、固态、无线网卡与各种接口都在这块板上，并通过排线连接屏幕、键盘与电池。',
+  '笔记本主板高度集成，CPU 多为板载封装，接口与螺丝孔位随机型完全不同，无法通用替换。',
+  6, [0, -17, 0]);
+{
+  const g = pLpMb.group;
+  box(27, 0.22, 8.4, M.pcb(0x0d3327), 0, 1.62, -5.2, g);
+
+  const port = M.metalLight(0x8f9aa8, 0.35);
+  box(1.5, 0.55, 0.9, port, -11.4, 1.72, -9.3, g);           // USB-A
+  box(1.5, 0.55, 0.9, port, -9.6, 1.72, -9.3, g);            // USB-A
+  box(0.9, 0.45, 0.8, port, -7.9, 1.70, -9.3, g);            // USB-C
+  box(1.7, 0.5, 0.9, M.metalDark(0x545f6d, 0.4), -5.5, 1.70, -9.3, g);  // HDMI
+  box(0.7, 0.6, 0.9, M.plastic(0x0b0e12, 0.4), -3.3, 1.72, -9.3, g);    // 音频
+  box(1.3, 0.7, 0.9, M.plastic(0x101418, 0.5), 12.2, 1.74, -9.3, g);    // 电源接口
+
+  box(5, 0.3, 3.2, M.metalDark(0x39434f, 0.4), -2.2, 1.80, -5.2, g);    // 供电区
+  for (let i = 0; i < 4; i++) box(1.1, 0.25, 0.9, M.metalDark(0x2c333d, 0.5), -8.4 + i * 1.5, 1.78, -7.6, g);
+
+  box(7.2, 0.28, 0.9, M.plastic(0x1a1f27, 0.6), -5.6, 1.78, -2.4, g);   // 内存插槽
+  box(8.2, 0.26, 0.8, M.plastic(0x1a1f27, 0.6), 6.2, 1.78, -2.4, g);    // M.2 插槽
+  box(2.8, 0.24, 0.8, M.plastic(0x1a1f27, 0.6), 12.2, 1.78, -2.6, g);   // 无线网卡
+  box(1.6, 0.2, 0.6, M.plastic(0x0f1319, 0.6), 2.2, 1.80, -8.6, g);     // 屏线座
+}
+
+/* ---------- 处理器 ---------- */
+const pLpCpu = newPart('lpCpu', '处理器（CPU）',
+  '笔记本 CPU 多为板载封装，直接焊在主板上，负责通用计算；它的功耗等级与散热能力共同决定持续性能。',
+  '焊死的封装意味着笔记本一般无法像台式机那样自行更换 CPU。',
+  6, [0, -17, 0]);
+{
+  const g = pLpCpu.group;
+  box(3.2, 0.26, 3.0, M.metalDark(0x2f3742, 0.35), -2.2, 1.95, -5.2, g);
+  box(2.4, 0.12, 2.2, M.metalLight(0xa8b3c2, 0.28), -2.2, 2.12, -5.2, g);
+}
+
+/* ---------- 散热模组 ---------- */
+const pLpHeatpipe = newPart('lpHeatpipe', '散热模组（热管与鳍片）',
+  '冷头贴在 CPU 上吸热，热管把热量迅速导到机身侧后的鳍片，再由风扇吹出。',
+  '长期使用后硅脂会干裂、鳍片会积灰，是笔记本高温降频最常见的原因。',
+  4, [0, -11.5, -1]);
+{
+  const g = pLpHeatpipe.group;
+  box(4.6, 0.28, 4.2, M.copper(), -2.2, 2.02, -5.2, g);      // 冷头
+  makeCable([[-2.2, 2.1, -4.5], [-5.5, 2.1, -5.8], [-8.6, 2.1, -7.6], [-9.6, 2.1, -9.6]], 0.42, M.copper(), g);
+  makeCable([[-1.2, 2.1, -4.5], [3.4, 2.1, -6.4], [7.8, 2.1, -7.8], [9.6, 2.1, -9.6]], 0.42, M.copper(), g);
+  for (const sx of [-1, 1]) {
+    box(7.4, 1.0, 1.7, M.metalLight(0x9fa9b6, 0.35), sx * 9.6, 2.0, -10.2, g);
+    for (let i = 0; i < 6; i++) {
+      box(0.12, 1.12, 1.7, M.metalLight(0x8b95a2, 0.4), sx * 9.6 - 3.4 + i * 1.36, 2.02, -10.2, g);
+    }
+  }
+}
+
+/* ---------- 散热风扇 ---------- */
+function buildLpFan(id, x, name) {
+  const p = newPart(id, name,
+    '把流经鳍片的热空气吹出机身，并带动内部空气流动；转速随温度自动调节。',
+    '进风口积灰会让风扇长期高转、噪音变大，这也是最容易自行判断的现象之一。',
+    4, [0, -9, -1]);
+  const f = makeFan(7.0, 1.05, { frameColor: 0x14181e, bladeMat: M.plastic(0x2b323b, 0.5) });
+  f.rotation.x = Math.PI / 2;
+  f.position.set(x, 1.42, -6.2);
+  p.group.add(f);
+  registerFan(f, 0.9);
+  return p;
+}
+const pLpFan1 = buildLpFan('lpFan1', -9.6, '散热风扇（左）');
+const pLpFan2 = buildLpFan('lpFan2', 9.6, '散热风扇（右）');
+
+/* ---------- 内存 / 固态 / 无线网卡 ---------- */
+const pLpRam = newPart('lpRam', '内存（SO-DIMM）',
+  '笔记本专用短版内存条，插在主板插槽上（部分轻薄本直接焊死）；容量与双通道配置影响多任务与核显性能。',
+  '尺寸与针脚和台式机内存完全不同，不能互换。',
+  5, [0, -14, 2]);
+{
+  const g = pLpRam.group;
+  box(6.8, 0.34, 2.9, M.pcb(0x113a2c), -5.6, 1.95, -2.4, g);
+  for (let i = 0; i < 4; i++) box(1.4, 0.1, 2.2, M.plastic(0x14181e, 0.6), -8.4 + i * 1.7, 2.14, -2.4, g);
+  box(6.6, 0.06, 0.26, M.metalLight(0xc9b06a, 0.35), -5.6, 1.94, -3.8, g);
+}
+
+const pLpSsd = newPart('lpSsd', 'M.2 固态硬盘',
+  '扁平长条状的固态硬盘，直接插在主板的 M.2 插槽上，是笔记本最常见的系统盘形态。',
+  '常见长度有 2280 / 2242 等；加装前需确认接口协议与可用长度。',
+  5, [0, -14, 2]);
+{
+  const g = pLpSsd.group;
+  box(8, 0.16, 2.3, M.pcb(0x14362a), 6.0, 1.92, -2.4, g);
+  box(5.2, 0.06, 2.0, M.paint(0x3a4350, 0.7), 6.4, 2.02, -2.4, g);
+  for (let i = 0; i < 3; i++) box(1.2, 0.08, 1.6, M.plastic(0x10141a, 0.5), 4.6 + i * 1.5, 2.04, -2.4, g);
+  box(7.8, 0.04, 0.22, M.metalLight(0xc9b06a, 0.35), 6.0, 1.9, -3.5, g);
+}
+
+const pLpWifi = newPart('lpWifi', '无线网卡',
+  'M.2 规格的小型无线模块，负责 Wi-Fi 与蓝牙；两根天线通常贴在屏幕边框或机身边缘。',
+  '掉线、信号弱更常见于天线接触不良或驱动问题，模块本身损坏反而较少。',
+  5, [0, -14, 2]);
+{
+  const g = pLpWifi.group;
+  box(2.6, 0.14, 2.0, M.pcb(0x14362a), 12.3, 1.92, -2.6, g);
+  box(1.0, 0.1, 0.8, M.metalLight(0xb9c3d0, 0.4), 12.6, 2.0, -2.8, g);
+  makeCable([[11.4, 2.0, -2.2], [10.6, 1.9, 0.6], [10.8, 1.9, 7.4]], 0.16, cableMat, g);
+  makeCable([[13.0, 2.0, -2.0], [13.6, 1.9, 1.2], [13.4, 1.9, 7.6]], 0.16, cableMat, g);
+}
+
+/* 计算笔记本各部件包围盒（用于视角自适应） */
+rootLaptop.updateMatrixWorld(true);
+for (const p of PARTS) p.box = new THREE.Box3().setFromObject(p.group);
+
+const PARTS_LAPTOP = PARTS, PART_MAP_LAPTOP = PART_MAP;
+
+/* 建模结束：指针切回台式机 */
+root = rootPC;
+PARTS = PARTS_PC;
+PART_MAP = PART_MAP_PC;
+
+const DIR_PC = new THREE.Vector3(-0.60, 0.235, 0.765).normalize();      // 前左上方
+const DIR_LAPTOP = new THREE.Vector3(-0.55, -0.38, 0.74).normalize();    // 前左下方：以底部为主视角
+const MODELS = {
+  pc:     { key: 'pc',     label: '台式机', unit: '机箱', dir: DIR_PC,     root: rootPC,     steps: STEPS_PC,     parts: PARTS_PC,     map: PART_MAP_PC },
+  laptop: { key: 'laptop', label: '笔记本', unit: '机身', dir: DIR_LAPTOP, root: rootLaptop, steps: STEPS_LAPTOP, parts: PARTS_LAPTOP, map: PART_MAP_LAPTOP }
+};
+let MODEL = MODELS.pc;
+const MAXSTEP = () => MODEL.steps.length - 1;
+
+/* ============================================================
+   4. 选中高亮
+   ============================================================ */
+const selBox = new THREE.Box3Helper(new THREE.Box3(), 0x3fe0ff);
+selBox.material.depthTest = false;
+selBox.material.transparent = true;
+selBox.material.opacity = 0.95;
+selBox.visible = false;
+scene.add(selBox);
+
+const tintState = new Map();
+function tintPart(part, on) {
+  part.group.traverse(o => {
+    if (!o.isMesh || !o.material || o.userData.partId === 'screws') return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach(m => {
+      if (!m.emissive) return;
+      if (on) {
+        if (!tintState.has(m)) tintState.set(m, { hex: m.emissive.getHex(), int: m.emissiveIntensity });
+        const s = tintState.get(m);
+        m.emissive.setHex(0x1f6b7d);
+        m.emissiveIntensity = Math.max(s.int, 0.55);
+      } else {
+        const s = tintState.get(m);
+        if (s) { m.emissive.setHex(s.hex); m.emissiveIntensity = s.int; }
+      }
+    });
+  });
+}
+
+let activeTint = null;
+function setSelection(id, fromPick) {
+  if (activeTint) { tintPart(activeTint, false); activeTint = null; }
+  state.selected = id || null;
+  const p = id ? PART_MAP[id] : null;
+  selBox.visible = false;
+  if (p) {
+    tintPart(p, true);
+    activeTint = p;
+    if (p.id !== 'screws') {
+      updateSelBox(p);
+      selBox.visible = true;
+    }
+  }
+  renderDetail();
+  renderPartList();
+  updateLabel();
+  // 小屏：从 3D 视图点选部件后自动切到「部件清单」，避免详情面板挤压步骤列表
+  if (fromPick && id && window.innerWidth <= 920) {
+    switchTab(1);
+    const node = el.partList.querySelector(`[data-id="${id}"]`);
+    if (node) node.scrollIntoView({ block: 'nearest' });
+  }
+}
+function updateSelBox(p) {
+  const b = new THREE.Box3();
+  p.group.traverse(o => { if (o.isMesh) b.expandByObject(o); });
+  if (b.isEmpty()) return;
+  b.expandByScalar(0.8);
+  selBox.box.copy(b);
+}
+
+/* ============================================================
+   5. UI 元素引用与渲染
+   ============================================================ */
+const el = {
+  stepList: document.getElementById('stepList'),
+  partList: document.getElementById('partList'),
+  bar: document.getElementById('bar'),
+  detail: document.getElementById('detail'),
+  pillStep: document.getElementById('pillStep'),
+  pillState: document.getElementById('pillState'),
+  toast: document.getElementById('toast'),
+  label: document.getElementById('partLabel'),
+  btnNext: document.getElementById('btnNext'),
+  btnPrev: document.getElementById('btnPrev'),
+  btnAssemble: document.getElementById('btnAssemble'),
+  btnGhost: document.getElementById('btnGhost'),
+  btnPower: document.getElementById('btnPower'),
+  btnSpin: document.getElementById('btnSpin'),
+  btnView: document.getElementById('btnView'),
+  ghostTxt: document.getElementById('ghostTxt'),
+  tabs: [document.getElementById('tabSteps'), document.getElementById('tabParts'), document.getElementById('tabFault'), document.getElementById('tabHelp')],
+  panes: [document.getElementById('paneSteps'), document.getElementById('paneParts'), document.getElementById('paneFault'), document.getElementById('paneHelp')],
+  faultList: document.getElementById('faultList'),
+  modelSwitch: document.getElementById('modelSwitch')
+};
+
+// 步骤列表 / 部件列表：随机型重新构建
+function buildStepList() {
+  el.stepList.innerHTML = STEPS.map((s, i) => `
+    <div class="step" data-i="${i}">
+      <div class="idx">${i}</div>
+      <div>
+        <h4>${s.n}</h4>
+        <p>${s.d}</p>
+      </div>
+    </div>`).join('');
+}
+function buildPartList() {
+  el.partList.innerHTML = PARTS.map(p => `
+    <button class="part-item" data-id="${p.id}" type="button">
+      <span class="sw"></span>
+      <span>${p.name}</span>
+      <span class="meta">${p.step <= MAXSTEP() ? '第 ' + p.step + ' 步' : '常驻'}</span>
+    </button>`).join('');
+}
+buildStepList();
+buildPartList();
+
+function renderSteps() {
+  el.bar.style.width = (state.step / MAXSTEP() * 100) + '%';
+  [...el.stepList.children].forEach((node, i) => {
+    node.className = 'step ' + (i === state.step ? 'current' : (i < state.step ? 'done' : 'future'));
+  });
+  const max = MAXSTEP();
+  el.pillStep.textContent = state.step === 0
+    ? `${MODEL.unit} · 装配状态`
+    : `拆解演示 ${state.step}/${max} · ${STEPS[state.step].n}`;
+  el.btnPrev.disabled = state.step === 0;
+  el.btnNext.disabled = state.step === max;
+  el.btnNext.textContent = state.step === max ? '已完成全部拆解' : (state.step === 0 ? '下一步：拆解演示' : '下一步：' + STEPS[Math.min(max, state.step + 1)].n);
+}
+
+function renderPartList() {
+  [...el.partList.children].forEach(node => {
+    const p = PART_MAP[node.dataset.id];
+    node.classList.toggle('sel', state.selected === p.id);
+    node.classList.toggle('removed', p.target > 0.5);
+  });
+}
+
+function renderDetail() {
+  const p = state.selected ? PART_MAP[state.selected] : null;
+  if (!p) {
+    el.detail.classList.remove('on');
+    el.detail.innerHTML = '<p class="empty">点击模型中的部件，或从「部件清单」中选择，查看它的名称与作用。</p>';
+    return;
+  }
+  el.detail.classList.add('on');
+  el.detail.innerHTML = `
+    <div class="dh"><h3>${p.name}</h3><span class="badge">${p.step <= MAXSTEP() ? '拆解演示 · 第 ' + p.step + ' 步' : '拆解演示中保留'}</span></div>
+    <p class="role">${p.role}</p>
+    <p class="note">${p.note}</p>`;
+}
+
+function updatePillState() {
+  el.pillState.textContent = '电源：' + (state.power ? '开启（演示）' : '关闭');
+}
+
+let toastTimer = 0;
+function toast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.remove('on'), 2000);
+}
+
+/* ============================================================
+   6. 拆解 / 装配状态
+   ============================================================ */
+const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function applyTargets() {
+  const max = MAXSTEP();
+  for (const p of PARTS) {
+    p.target = (p.step <= max && state.step >= p.step) ? 1 : 0;
+  }
+}
+
+function setStep(n, silent) {
+  n = Math.max(0, Math.min(MAXSTEP(), n));
+  state.step = n;
+  if (n >= 1 && state.power) setPower(false);
+  applyTargets();
+  renderSteps();
+  renderPartList();
+  fitView(true);
+  if (!silent) toast(n === 0 ? '已还原为整机状态' : `演示步骤 ${n}/${MAXSTEP()}：${STEPS[n].n}`);
+}
+
+function nextStep() {
+  if (state.step >= MAXSTEP()) { toast('已到最后一步，可点「一键装配」还原'); return; }
+  setStep(state.step + 1);
+}
+function prevStep() { if (state.step > 0) setStep(state.step - 1); }
+function assemble() {
+  state.step = 0;
+  setPower(false);
+  setSelection(null);
+  applyTargets();
+  renderSteps();
+  renderPartList();
+  fitView(true);
+  toast('已一键装配还原为整机');
+}
+
+/* ============================================================
+   7. 视图控制：透明机箱 / 通电 / 自动旋转 / 视角自适应
+   ============================================================ */
+const caseMeshes = [];
+pCase.group.traverse(o => { if (o.isMesh) caseMeshes.push(o); });
+const caseMats = [...new Set(caseMeshes.map(o => o.material))];
+
+function applyGhost(v) {
+  state.ghost = v;
+  el.btnGhost.classList.toggle('on', v);
+  if (MODEL.key === 'pc') {
+    pGlass.group.visible = !v;
+    caseMats.forEach(m => {
+      m.transparent = true;
+      m.opacity = v ? 0.16 : 1;
+      m.depthWrite = !v;
+      m.needsUpdate = true;
+    });
+  } else {
+    const deck = PART_MAP.lpDeck;
+    const mat = deck && deck.group.userData.shellMat;
+    const keys = deck && deck.group.userData.shellKeys;
+    if (mat) { mat.opacity = v ? 0.07 : 0.3; mat.needsUpdate = true; }
+    if (keys) keys.visible = !v;
+  }
+}
+function setGhost(v) {
+  applyGhost(v);
+  if (v) toast(MODEL.key === 'pc' ? '透明机箱：机身半透明，侧透玻璃已隐藏' : '透明外壳：键盘面更透明，键帽已隐藏');
+  else toast(MODEL.key === 'pc' ? '已恢复侧透玻璃视图' : '已恢复键盘面视图');
+  fitView(true);
+}
+
+let powerLevel = 0;
+function setPower(v) {
+  state.power = v;
+  el.btnPower.classList.toggle('on', v);
+  updatePillState();
+  toast(v ? '通电演示：风扇转动、指示灯与屏幕点亮（仅示意）' : '已关闭通电演示');
+}
+
+function setSpin(v) {
+  state.spin = v;
+  controls.autoRotate = v;
+  el.btnSpin.classList.toggle('on', v);
+}
+
+const DEFAULT_DIR = DIR_PC;
+const camTween = { active: false, t: 0, dur: 0.7, fromP: new THREE.Vector3(), toP: new THREE.Vector3(), fromT: new THREE.Vector3(), toT: new THREE.Vector3() };
+
+function envelope() {
+  const b = new THREE.Box3();
+  for (const p of PARTS) {
+    if (!p.group.visible) continue;
+    const off = p.offset.clone().multiplyScalar(p.target);
+    b.union(p.box.clone().translate(off));
+  }
+  if (b.isEmpty()) b.set(new THREE.Vector3(-12, 0, -24), new THREE.Vector3(12, 46, 24));
+  return b;
+}
+
+/* 用包围盒 8 个角点做迭代投影，求得让整机完整可见的相机距离
+   （比用外接球更贴合，避免因透视导致近处部件被裁切） */
+const _proj = new THREE.Vector3();
+function boxCorners(b) {
+  const out = [];
+  for (const x of [b.min.x, b.max.x])
+    for (const y of [b.min.y, b.max.y])
+      for (const z of [b.min.z, b.max.z]) out.push(new THREE.Vector3(x, y, z));
+  return out;
+}
+function computeFitDistance(center, dir, b, margin = 0.88) {
+  const corners = boxCorners(b);
+  let dist = Math.max(60, b.getSize(new THREE.Vector3()).length() * 0.9);
+  for (let i = 0; i < 18; i++) {
+    camera.position.copy(center).addScaledVector(dir, dist);
+    camera.lookAt(center);
+    camera.updateMatrixWorld(true);
+    let m = 0;
+    for (const c of corners) {
+      _proj.copy(c).project(camera);
+      m = Math.max(m, Math.abs(_proj.x), Math.abs(_proj.y));
+    }
+    if (m < 1e-5) break;
+    const next = dist * (m / margin);
+    const diff = Math.abs(next - dist);
+    dist = next;
+    if (diff < Math.max(0.4, dist * 0.004)) break;
+  }
+  return dist;
+}
+
+function fitView(smooth) {
+  const b = envelope();
+  const savedP = camera.position.clone();
+  const savedT = controls.target.clone();
+  let dir = savedP.clone().sub(savedT);
+  if (dir.lengthSq() < 1e-6) dir.copy(DEFAULT_DIR);
+  dir.normalize();
+  const center = b.getCenter(new THREE.Vector3());
+  let dist = computeFitDistance(center, dir, b, 0.94);
+  dist = THREE.MathUtils.clamp(dist, controls.minDistance + 4, controls.maxDistance - 12);
+  // 复原相机（computeFitDistance 会临时移动相机）
+  camera.position.copy(savedP);
+  controls.target.copy(savedT);
+  camera.lookAt(savedT);
+  camera.updateMatrixWorld(true);
+
+  const toPos = center.clone().addScaledVector(dir, dist);
+
+  if (!smooth) {
+    controls.target.copy(center);
+    camera.position.copy(toPos);
+    controls.update();
+    return;
+  }
+  camTween.fromP.copy(savedP);
+  camTween.fromT.copy(savedT);
+  camTween.toP.copy(toPos);
+  camTween.toT.copy(center);
+  camTween.t = 0;
+  camTween.active = true;
+  controls.enabled = false;
+}
+
+function resetView() {
+  const b = envelope();
+  const center = b.getCenter(new THREE.Vector3());
+  const savedP = camera.position.clone();
+  const savedT = controls.target.clone();
+  let dist = computeFitDistance(center, MODEL.dir.clone(), b, 0.86);
+  dist = THREE.MathUtils.clamp(dist, controls.minDistance + 4, controls.maxDistance - 12);
+  camera.position.copy(savedP);
+  controls.target.copy(savedT);
+  camera.lookAt(savedT);
+  camera.updateMatrixWorld(true);
+
+  camTween.fromP.copy(savedP);
+  camTween.fromT.copy(savedT);
+  camTween.toP.copy(center).addScaledVector(MODEL.dir, dist);
+  camTween.toT.copy(center);
+  camTween.t = 0;
+  camTween.active = true;
+  controls.enabled = false;
+  toast('视角已重置');
+}
+
+/* ============================================================
+   7b. 机型切换
+   ============================================================ */
+const ICON_PC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="4" y="3" width="16" height="12" rx="1.6"/><path d="M9 19h6M12 15v4"/></svg>';
+const ICON_LAPTOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="4" y="5" width="16" height="10" rx="1.2"/><path d="M2 18h20"/></svg>';
+
+/* 直接重建两个按钮节点：保证选中态样式一定被重新计算 */
+function paintModelButtons(key) {
+  el.modelSwitch.innerHTML =
+    `<button type="button" data-model="pc" class="${key === 'pc' ? 'on' : ''}" aria-pressed="${key === 'pc'}">${ICON_PC}台式机</button>` +
+    `<button type="button" data-model="laptop" class="${key === 'laptop' ? 'on' : ''}" aria-pressed="${key === 'laptop'}">${ICON_LAPTOP}笔记本</button>`;
+}
+
+function snapView() {
+  const b = envelope();
+  const c = b.getCenter(new THREE.Vector3());
+  let dist = computeFitDistance(c, MODEL.dir.clone(), b, 0.86);
+  dist = THREE.MathUtils.clamp(dist, controls.minDistance + 4, controls.maxDistance - 12);
+  camera.position.copy(c).addScaledVector(MODEL.dir, dist);
+  controls.target.copy(c);
+  camera.updateMatrixWorld(true);
+  controls.update();
+}
+
+function switchModel(key) {
+  if (!MODELS[key] || key === state.model) return;
+  const prev = MODELS[state.model];
+
+  state.model = key;
+  MODEL = MODELS[key];
+  STEPS = MODEL.steps;
+  PARTS = MODEL.parts;
+  PART_MAP = MODEL.map;
+  root = MODEL.root;
+  prev.root.visible = false;
+  MODEL.root.visible = true;
+
+  // 状态复位
+  state.step = 0;
+  state.power = false;
+  powerLevel = 0;
+  fanSpeed = 0;
+  if (activeTint) { tintPart(activeTint, false); activeTint = null; }
+  state.selected = null;
+  selBox.visible = false;
+  el.btnPower.classList.remove('on');
+
+  // 新机型全部归位（避免带着上一台机器的爆炸位置）
+  for (const p of PARTS) {
+    p.t = 0; p.target = 0;
+    p.group.position.set(0, 0, 0);
+    p.group.rotation.set(0, 0, 0);
+  }
+
+  // 视角：笔记本以底部为主视角，可绕到机身下方观察（此时隐藏地面与网格）
+  const isPc = key === 'pc';
+  controls.minPolarAngle = isPc ? 0.18 : 0.16;
+  controls.maxPolarAngle = isPc ? Math.PI * 0.56 : Math.PI * 0.9;
+  grid.visible = isPc;
+  shadowPlane.visible = isPc;
+  underLight.visible = !isPc;
+  underFill.visible = !isPc;
+  renderer.toneMappingExposure = isPc ? 1.24 : 1.4;
+  document.getElementById('stage').setAttribute('data-model', key);
+
+  paintModelButtons(key);
+  el.ghostTxt.textContent = key === 'pc' ? '透明机箱' : '透明外壳';
+
+  buildStepList();
+  buildPartList();
+  renderSteps();
+  renderPartList();
+  renderDetail();
+  updatePillState();
+  applyGhost(state.ghost);
+  snapView();
+  switchTab(0);
+  toast(`已切换到${MODEL.label}模型：${PARTS.length} 个可交互部件`);
+}
+
+/* ============================================================
+   7c. 常见硬件故障与自检思路
+   ------------------------------------------------------------
+   只描述「现象 → 可能原因 → 怎么测 → 结果怎么看」，不含任何拆装或维修操作步骤。
+   ============================================================ */
+const FAULTS = [
+  {
+    t: '按电源键毫无反应（灯不亮、风扇不转）',
+    sym: '插上电源、按下电源键后机器完全没反应，屏幕没有任何提示，也听不到风扇或硬盘的声音。',
+    why: '供电链路（插座、电源线、适配器、台式机电源或笔记本电池与充电口）是最常见的原因；其次是内存、主板等关键部件异常；少数情况是电源键或排线问题。',
+    how: [
+      '换一个确认可用的插座与电源线，或换用规格一致的电源适配器（电压、电流、接口必须匹配）。',
+      '笔记本先接原装适配器充电一段时间再试：电量耗尽时部分机型会拒绝开机。',
+      '观察机身上的电源指示灯、台式机主板上的诊断灯是否亮起。',
+      '听有没有风扇启动声、硬盘转动声或自检提示音。'
+    ],
+    judge: '完全没有任何反应 → 先查供电链路；指示灯亮但没有画面 → 按「能通电但无显示」继续排查。',
+    part: { pc: 'psu', laptop: 'lpBattery' }
+  },
+  {
+    t: '能通电，但屏幕一直黑屏 / 无显示',
+    sym: '风扇转了、指示灯也亮，但屏幕始终黑着，或停在品牌 Logo 前没有任何输出。',
+    why: '信号没有送到显示设备：显示器/屏幕本身、信号线与接口、显卡或主板的显示输出、内存接触不良都可能造成。',
+    how: [
+      '确认显示器的电源与输入源是否正确（HDMI / DP / Type-C 等）。',
+      '笔记本外接一台显示器，看是否有画面输出。',
+      '观察台式机主板诊断灯或蜂鸣提示音的状态。',
+      '有条件时把内存重新插拔、只留一根做交叉测试。'
+    ],
+    judge: '外接有画面、内屏没有 → 屏幕或屏线；外接同样没有画面 → 显卡 / 主板 / 内存。',
+    part: { pc: 'gpu', laptop: 'lpScreen' }
+  },
+  {
+    t: '开机自检报警 / 过不了自检',
+    sym: '按下电源后蜂鸣器规律鸣叫、或诊断灯固定亮起某一颜色，机器反复尝试启动但不进系统。',
+    why: '自检阶段发现关键部件异常，最常见是内存未插到位或损坏，其次是显卡、CPU 与主板。',
+    how: [
+      '记录蜂鸣次数或诊断灯编码——各家编码规则不同，需要对照对应厂商的说明文档。',
+      '只保留一根内存，逐条、逐插槽交叉测试。',
+      '拔掉所有非必要外设（U 盘、扩展卡、外接硬盘）后再开机。'
+    ],
+    judge: '报警随某根内存的更换而消失 → 内存或插槽问题；换过所有组合仍然报警 → 主板 / CPU 方向。',
+    part: { pc: 'ram1', laptop: 'lpRam' }
+  },
+  {
+    t: '进系统前蓝屏、随机重启',
+    sym: '能看到 Logo，但在进入系统过程中蓝屏、自动重启，或使用中随机重启。',
+    why: '驱动或系统文件损坏、内存不稳定、硬盘坏道、供电不稳都可能触发；也与超频、过热有关。',
+    how: [
+      '记下蓝屏错误代码（如 MEMORY_MANAGEMENT、IRQL_NOT_LESS_OR_EQUAL）与出问题时正在做什么。',
+      '打开 Windows「事件查看器 → Windows 日志 → 系统」，看崩溃前后的错误记录。',
+      '用 U 盘 PE 启动，观察脱离原系统后是否仍然异常。',
+      '用 MemTest86 跑至少一个完整测试轮次，同时用 CrystalDiskInfo 看硬盘健康状态。'
+    ],
+    judge: 'PE 下稳定、原系统异常 → 多为系统、驱动或硬盘；PE 下也蓝屏 → 内存、主板或供电。',
+    part: { pc: 'ram1', laptop: 'lpRam' }
+  },
+  {
+    t: '内存疑似异常（容量识别不全、随机死机）',
+    sym: '系统显示的内存容量小于实际安装值，或多开程序时随机死机、报内存相关错误。',
+    why: '内存条本身、插槽接触、频率/时序设置（XMP / EXPO）不兼容，或主板插槽损坏。',
+    how: [
+      '在系统信息或任务管理器中确认识别到的容量。',
+      '用 MemTest86 做完整测试（至少 1 个 pass，越久越可靠）。',
+      '只装一根内存，逐条、逐插槽测试。',
+      '若开了 XMP / EXPO，先恢复到默认频率再复测。'
+    ],
+    judge: '报错集中在某一条内存 → 该内存条；换插槽后消失 → 插槽或接触问题；默认频率下正常 → 频率兼容性。',
+    part: { pc: 'ram2', laptop: 'lpRam' }
+  },
+  {
+    t: '硬盘 / 固态疑似异常（卡顿、掉盘、读写报错）',
+    sym: '系统卡顿、文件打不开、硬盘偶尔「消失」，或出现磁盘错误提示。',
+    why: '机械硬盘的坏道与磁头老化、固态的闪存磨损与主控异常、接口或线材接触、供电不稳。',
+    how: [
+      'CrystalDiskInfo 查看 SMART：重映射扇区、待映射扇区、通电时间与健康状态。',
+      'CrystalDiskMark 测速，与同型号的正常成绩对比。',
+      '事件查看器里筛选磁盘相关错误，或用 chkdsk 的只读模式检查文件系统。',
+      '固态可用厂商工具查看剩余寿命、写入量与温度。'
+    ],
+    judge: 'SMART 出现重映射/待映射扇区或健康度明显下降 → 先备份数据再考虑更换；仅有偶发报错 → 检查线材、接口与供电。',
+    part: { pc: 'ssd', laptop: 'lpSsd' }
+  },
+  {
+    t: '发热明显、风扇狂转、性能下降',
+    sym: '风扇长期高转、机身烫手，游戏或渲染时帧率/频率突然掉下来。',
+    why: '进风口与鳍片积灰、硅脂老化、散热模组接触不良；也可能是功耗墙与温度墙的正常保护。',
+    how: [
+      '用 HWiNFO 或 HWMonitor 观察 CPU / GPU 温度、频率与风扇转速。',
+      '用 AIDA64 或 Cinebench 连续跑 10 分钟压力测试，观察温度曲线与频率是否在中途骤降。',
+      '感受出风口风量与噪音，对比刚买时的表现。',
+      '安静环境下听风扇是否有摩擦声或轴承异响。'
+    ],
+    judge: '待机温度就偏高 → 多为灰尘堵塞；满载几分钟内冲高并降频 → 散热接触或硅脂问题；温度正常却降频 → 供电与功耗策略。',
+    part: { pc: 'cooler', laptop: 'lpHeatpipe' }
+  },
+  {
+    t: '显卡相关异常（花屏、驱动崩溃、游戏中黑屏）',
+    sym: '画面出现彩色条纹、方块，驱动频繁重置，或进入游戏/渲染时黑屏、闪退。',
+    why: '显卡本体或显存、驱动版本、供电不足、温度过高、显卡插槽接触不良。',
+    how: [
+      '外接另一台显示器，判断是显卡输出问题还是屏幕问题。',
+      '在安全模式下卸载驱动，再安装厂商官方版本。',
+      '用 FurMark 或 3DMark 做压力测试，看是否在固定负载/固定时间点崩溃。',
+      '用 GPU-Z 观察温度与显存占用；台式机可换插槽或更换供电线。'
+    ],
+    judge: '外接同样花屏 → 显卡或显存；只有内屏异常 → 屏线或屏幕；仅在高温时崩溃 → 散热。',
+    part: { pc: 'gpu', laptop: 'lpScreen' }
+  },
+  {
+    t: '屏幕问题（坏点、亮线、闪烁、亮度不均）',
+    sym: '屏幕上出现固定亮点/暗点、竖线横线、低频闪烁，或某块区域明显偏亮偏暗。',
+    why: '面板坏点与驱动 IC 故障、屏线接触、PWM 调光引起的闪烁、背光老化。',
+    how: [
+      '用纯色测试画面（红、绿、蓝、白、黑）逐色观察异常位置与形态。',
+      '调节亮度，看闪烁是否随亮度变化（低亮度更明显通常是 PWM 调光）。',
+      '轻压边框或改变屏幕开合角度，看画面是否瞬间恢复。',
+      '外接显示器对比，确认是面板问题还是输出问题。'
+    ],
+    judge: '固定位置始终存在的点 → 面板坏点；只在某个角度出现 → 屏线接触；外接正常 → 屏幕本体。',
+    part: { pc: 'gpu', laptop: 'lpScreen' }
+  },
+  {
+    t: '电池与供电异常（续航骤降、必须插电才能开机）',
+    sym: '电池电量掉得很快、显示 100% 却几分钟关机，或只有插着电源才能开机。',
+    why: '电池老化与循环次数累积、充电器或线材故障、充电接口接触不良、电池鼓包导致的保护。',
+    how: [
+      '在 Windows 命令行执行 powercfg /batteryreport，查看设计容量、当前满充容量与循环次数。',
+      '观察底盖是否鼓起、触控板是否被顶起、机身是否放不平。',
+      '换用原装或规格一致的适配器与线材再测。',
+      '观察充电指示灯与系统里的电源状态提示。'
+    ],
+    judge: '满充容量远低于设计容量 → 电池老化；出现鼓包 → 立即停止使用与充电，交由专业机构处理，不要按压或刺穿。',
+    part: { pc: 'psu', laptop: 'lpBattery' }
+  },
+  {
+    t: '风扇噪音大 / 异响 / 间歇停转',
+    sym: '风扇忽快忽慢、有嗡嗡声、刮擦声或咔哒声，甚至完全不转。',
+    why: '积灰导致动平衡变差、轴承磨损、扇叶碰到线材、供电或调速策略异常。',
+    how: [
+      '安静环境下判断声源来自风扇、硬盘还是电源。',
+      '开机自检瞬间风扇短暂全速属正常现象，留意之后是否回落。',
+      '用监控软件观察转速曲线是否随温度变化。',
+      '清理进风口与出风口积灰后再听一次。'
+    ],
+    judge: '有规律摩擦/刮擦声 → 轴承或异物；只在高温时出现 → 正常的调速行为；完全不转且温度很高 → 风扇或供电异常。',
+    part: { pc: 'fanRear', laptop: 'lpFan1' }
+  },
+  {
+    t: 'USB / 接口 / 外接设备不识别',
+    sym: 'U 盘、鼠标、外接硬盘插上没有反应，或反复断开重连。',
+    why: '接口接触不良、线材损坏、前置面板内部接线、驱动异常，或供电不足（大功率外接硬盘）。',
+    how: [
+      '换设备、换线、换接口做交叉验证。',
+      '在设备管理器里查看是否有感叹号或未知设备。',
+      '台式机对比机箱前置面板接口与主板后置接口。',
+      '外接硬盘测速，判断是否掉到 USB 2.0 速率（通常是线材或接触问题）。'
+    ],
+    judge: '只有某个接口异常 → 接口或前置面板接线；所有接口都异常 → 驱动或主板；换线即好 → 线材问题。',
+    part: { pc: 'mb', laptop: 'lpMb' }
+  }
+];
+
+function buildFaults() {
+  el.faultList.innerHTML = FAULTS.map((f, i) => `
+    <details class="flt">
+      <summary>
+        <span class="n">${String(i + 1).padStart(2, '0')}</span>
+        <span>${f.t}</span>
+        <span class="chev"></span>
+      </summary>
+      <div class="body">
+        <div class="row"><span class="k">常见表现</span>${f.sym}</div>
+        <div class="row"><span class="k">可能原因</span>${f.why}</div>
+        <div class="row"><span class="k">可以这样测</span><ol>${f.how.map(h => `<li>${h}</li>`).join('')}</ol></div>
+        <div class="row"><span class="k">结果怎么看</span>${f.judge}</div>
+        ${f.part ? `<button class="locate" type="button" data-i="${i}">在模型中定位相关部件</button>` : ''}
+      </div>
+    </details>`).join('');
+}
+
+function locateFault(i) {
+  const f = FAULTS[i];
+  if (!f || !f.part) return;
+  let key = state.model;
+  let id = f.part[key];
+  if (!id) { key = key === 'pc' ? 'laptop' : 'pc'; id = f.part[key]; }
+  if (!id) { toast('这个故障与具体部件的关联较弱'); return; }
+  if (key !== state.model) switchModel(key);
+  setSelection(id);
+  switchTab(1);
+  const node = el.partList.querySelector(`[data-id="${id}"]`);
+  if (node) node.scrollIntoView({ block: 'nearest' });
+  toast(`已定位：${PART_MAP[id].name}`);
+}
+
+function onResize() {
+  const w = stageEl.clientWidth || 1;
+  const h = stageEl.clientHeight || 1;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+/* ============================================================
+   8. 拾取 / 悬停 / 选中
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+
+function pickAt(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  ndc.x = ((clientX - r.left) / r.width) * 2 - 1;
+  ndc.y = -((clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(MODEL.root.children, true);
+  for (const h of hits) {
+    let o = h.object;
+    while (o && !o.userData.partId) o = o.parent;
+    if (o && o.userData.partId) return o.userData.partId;
+  }
+  return null;
+}
+
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', e => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  const dt = performance.now() - down.t;
+  down = null;
+  if (moved > 7 || dt > 650) return;      // 视为拖动
+  const id = pickAt(e.clientX, e.clientY);
+  if (id) {
+    setSelection(id, true);
+    const p = PART_MAP[id];
+    toast(`已选中：${p.name}`);
+  } else {
+    setSelection(null);
+  }
+});
+let hoverPending = false, hoverX = 0, hoverY = 0;
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || e.buttons) return;
+  hoverX = e.clientX; hoverY = e.clientY;
+  if (hoverPending) return;
+  hoverPending = true;
+  requestAnimationFrame(() => {
+    hoverPending = false;
+    canvas.style.cursor = pickAt(hoverX, hoverY) ? 'pointer' : 'grab';
+  });
+});
+canvas.addEventListener('pointerleave', () => { canvas.style.cursor = 'grab'; });
+
+const labelWorld = new THREE.Vector3();
+function updateLabel() {
+  const p = state.selected ? PART_MAP[state.selected] : null;
+  if (!p) { el.label.classList.remove('on'); return; }
+  const b = new THREE.Box3();
+  p.group.traverse(o => { if (o.isMesh) b.expandByObject(o); });
+  if (b.isEmpty()) { el.label.classList.remove('on'); return; }
+  b.getCenter(labelWorld);
+  const v = labelWorld.clone().project(camera);
+  if (v.z > 1 || v.z < -1) { el.label.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  const x = (v.x * 0.5 + 0.5) * r.width;
+  const y = (-v.y * 0.5 + 0.5) * r.height;
+  el.label.style.left = x + 'px';
+  el.label.style.top = (y - 10) + 'px';
+  el.label.textContent = p.name;
+  el.label.classList.add('on');
+}
+
+/* ============================================================
+   9. 事件绑定
+   ============================================================ */
+el.btnNext.addEventListener('click', nextStep);
+el.btnPrev.addEventListener('click', prevStep);
+el.btnAssemble.addEventListener('click', assemble);
+el.btnGhost.addEventListener('click', () => setGhost(!state.ghost));
+el.btnPower.addEventListener('click', () => setPower(!state.power));
+el.btnSpin.addEventListener('click', () => setSpin(!state.spin));
+el.btnView.addEventListener('click', resetView);
+el.modelSwitch.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-model]');
+  if (btn) switchModel(btn.dataset.model);
+});
+
+el.faultList.addEventListener('click', e => {
+  const btn = e.target.closest('.locate');
+  if (!btn) return;
+  e.preventDefault();
+  locateFault(Number(btn.dataset.i));
+});
+
+el.stepList.addEventListener('click', e => {
+  const node = e.target.closest('.step');
+  if (node) setStep(Number(node.dataset.i));
+});
+el.partList.addEventListener('click', e => {
+  const node = e.target.closest('.part-item');
+  if (!node) return;
+  setSelection(node.dataset.id);
+  const p = PART_MAP[node.dataset.id];
+  toast(`已选中：${p.name}`);
+});
+
+function switchTab(i) {
+  el.tabs.forEach((t, j) => t.setAttribute('aria-selected', String(i === j)));
+  el.panes.forEach((p, j) => p.classList.toggle('active', i === j));
+  // 故障页签不需要部件详情，把空间留给清单
+  document.body.setAttribute('data-tab', String(i));
+}
+el.tabs.forEach((tab, i) => tab.addEventListener('click', () => switchTab(i)));
+
+function cyclePart(dir) {
+  const list = PARTS;
+  const cur = state.selected ? list.findIndex(p => p.id === state.selected) : -1;
+  let idx = (cur + dir + list.length) % list.length;
+  if (cur === -1) idx = dir > 0 ? 0 : list.length - 1;
+  const p = list[idx];
+  setSelection(p.id);
+  // 切到部件页并滚动到该项
+  switchTab(1);
+  const node = el.partList.querySelector(`[data-id="${p.id}"]`);
+  if (node) node.scrollIntoView({ block: 'nearest' });
+  toast(`已选中：${p.name}`);
+}
+
+function orbit(dTheta, dPhi) {
+  const off = camera.position.clone().sub(controls.target);
+  const sph = new THREE.Spherical().setFromVector3(off);
+  sph.theta += dTheta;
+  sph.phi = THREE.MathUtils.clamp(sph.phi + dPhi, controls.minPolarAngle + 0.02, controls.maxPolarAngle - 0.02);
+  off.setFromSpherical(sph);
+  camera.position.copy(controls.target).add(off);
+  controls.update();
+}
+
+window.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+  if (e.key === 'Tab') {
+    // 焦点在按钮 / 链接上时保留浏览器默认的 Tab 导航，其余情况用于切换部件
+    const onControl = e.target.closest && e.target.closest('button, a, input, select, textarea, [role="tab"]');
+    if (onControl) return;
+    e.preventDefault();
+    cyclePart(e.shiftKey ? -1 : 1);
+    return;
+  }
+  switch (e.key) {
+    case 'ArrowLeft': e.preventDefault(); orbit(-0.11, 0); break;
+    case 'ArrowRight': e.preventDefault(); orbit(0.11, 0); break;
+    case 'ArrowUp': e.preventDefault(); orbit(0, -0.09); break;
+    case 'ArrowDown': e.preventDefault(); orbit(0, 0.09); break;
+    case 'Enter':
+      e.preventDefault();
+      if (state.selected) { el.detail.classList.add('on'); el.detail.scrollIntoView({ block: 'nearest' }); toast('已在下方显示部件说明'); }
+      else nextStep();
+      break;
+    case ' ': e.preventDefault(); nextStep(); break;
+    case 'Escape': setSelection(null); break;
+    case 'r': case 'R': resetView(); break;
+    case 'a': case 'A': setSpin(!state.spin); break;
+    case 'p': case 'P': setPower(!state.power); break;
+    case 't': case 'T': setGhost(!state.ghost); break;
+    case '1': switchModel('pc'); break;
+    case '2': switchModel('laptop'); break;
+  }
+});
+
+/* ============================================================
+   10. 主循环
+   ============================================================ */
+const clock = new THREE.Clock();
+let fanSpeed = 0;
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  // 部件位移
+  for (const p of PARTS) {
+    if (p.t !== p.target) {
+      p.t += (p.target - p.t) * Math.min(1, dt * 5.0);
+      if (Math.abs(p.target - p.t) < 0.002) p.t = p.target;
+      const k = easeInOut(p.t);
+      p.group.position.copy(p.offset).multiplyScalar(k);
+      p.group.rotation.set(p.rot.x * k, p.rot.y * k, p.rot.z * k);
+      if (activeTint === p) updateSelBox(p);
+    }
+  }
+
+  // 相机补间
+  if (camTween.active) {
+    camTween.t += dt / camTween.dur;
+    const k = easeInOut(Math.min(1, camTween.t));
+    camera.position.lerpVectors(camTween.fromP, camTween.toP, k);
+    controls.target.lerpVectors(camTween.fromT, camTween.toT, k);
+    camera.lookAt(controls.target);
+    if (camTween.t >= 1) {
+      camTween.active = false;
+      controls.enabled = true;
+      controls.update();
+    }
+  } else {
+    controls.update();
+  }
+
+  // 通电 / 风扇
+  fanSpeed += ((state.power ? 1 : 0) - fanSpeed) * Math.min(1, dt * 2.6);
+  for (const f of fans) {
+    if (f.userData.rotor) {
+      f.userData.rotor.rotation.z += dt * 13 * (f.userData.spinSpeed || 1) * fanSpeed;
+    }
+  }
+  powerLevel += ((state.power ? 1 : 0) - powerLevel) * Math.min(1, dt * 3.2);
+  for (const l of ledMats) l.mat.emissiveIntensity = l.level * powerLevel;
+  glowLight.intensity = 22 * powerLevel;
+  innerLight.intensity = 14 * powerLevel;
+
+  updateLabel();
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+
+/* ============================================================
+   11. 启动
+   ============================================================ */
+function boot() {
+  onResize();
+  buildFaults();
+  paintModelButtons(state.model);
+  applyTargets();
+  renderSteps();
+  renderPartList();
+  renderDetail();
+  updatePillState();
+  setSpin(false);
+  fitView(false);
+  requestAnimationFrame(() => { fitView(false); animate(); });
+}
+
+new ResizeObserver(() => {
+  onResize();
+}).observe(stageEl);
+
+window.addEventListener('resize', onResize);
+if (window.innerWidth <= 920) {
+  // 小屏初始视角略微拉远，保证整机完整可见
+  camera.fov = 42;
+  camera.updateProjectionMatrix();
+}
+
+boot();
+
+/* 供自动化测试与调试使用 */
+window.__pc = {
+  THREE, state, MODELS, FAULTS, camera, controls, scene, renderer,
+  get PARTS() { return PARTS; },
+  get PART_MAP() { return PART_MAP; },
+  setStep, setSelection, setPower, setGhost, setSpin, assemble, resetView, fitView, switchModel, locateFault,
+  pickAt,
+  info: () => ({
+    model: state.model,
+    step: state.step,
+    selected: state.selected,
+    power: state.power,
+    ghost: state.ghost,
+    positions: Object.fromEntries(PARTS.map(p => [p.id, p.group.position.toArray().map(n => +n.toFixed(2))])),
+    targets: Object.fromEntries(PARTS.map(p => [p.id, p.target]))
+  })
+};
+</script>
+</body>
+</html>
